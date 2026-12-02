@@ -363,12 +363,18 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.5.4"
-VERSION_INTERNA = "5.5.4"
+VERSION = "v5.5.5"
+VERSION_INTERNA = "5.5.5"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.5.5", [
+        "Con PdFOL ya abierto, un PDF abierto desde el Explorador pasa enseguida a la ventana abierta (sin la "
+        "espera de la tarjeta de inicio).",
+        "Arreglado: al ir a Inicio (recientes) desde un documento, sobre todo comparando, quedaban colgadas las "
+        "miniaturas o el Inicio. Ahora cambia todo junto y enseguida.",
+    ]),
     ("v5.5.4", [
         "Nuevo: al abrir un documento que ya habías visto, PdFOL pregunta si querés abrirlo en la última página "
         "donde quedaste.",
@@ -981,6 +987,30 @@ if __name__ == "__main__":
             and os.environ.get("PDFOL_INICIO_ANIMADO")):
         # v3.0: el .exe ya muestra su tarjeta al instante; la animacion queda solo a pedido (PDFOL_INICIO_ANIMADO)
         _INICIO = lanzar_pantalla_de_inicio()  # la ventana de PdFOL todavia tarda: el husky aparece ya
+    if (not any(a.startswith("--") for a in sys.argv[1:]) and not os.environ.get("PDFOL_PRUEBA")
+            and not os.environ.get("PDFOL_AUTOPRUEBA")):
+        # v5.5.5: si PdFOL ya esta abierto, el PDF se le pasa YA (antes de cargar todo lo demas): no se ve la
+        # tarjeta de inicio ni se espera; se abre como pestana en la ventana que ya estaba
+        try:
+            import json as _json_i
+            import socket as _socket_i
+            _c = _socket_i.create_connection(("127.0.0.1", 47391), timeout=0.6)  # = PUERTO_INSTANCIA
+            try:
+                _c.settimeout(2.0)
+                _rs = [os.path.abspath(a) for a in sys.argv[1:] if os.path.isfile(a) and a.lower().endswith(".pdf")]
+                _c.sendall(b"PdFOL-instancia-unica-1\n" + _json_i.dumps(_rs).encode("utf-8") + b"\n")
+                _ok = _c.recv(8).startswith(b"ok")
+            finally:
+                _c.close()
+            if _ok:
+                try:
+                    import pyi_splash
+                    pyi_splash.close()
+                except Exception:
+                    pass
+                os._exit(0)
+        except Exception:
+            pass
 
 
 import pymupdf as fitz
@@ -10011,9 +10041,13 @@ def iniciar_interfaz():
 
     def mostrar_inicio():
         """v3.2: «Inicio» (o sin documento) y «Herramientas» se ven sobre la hoja, como en Adobe."""
-        en_visor = app["pagina"] == "visor" and not vis["comp"]
+        en_visor = app["pagina"] == "visor"  # v5.5.5: tambien comparando (antes quedaba a medias)
         if app.get("_top_col") != (app["vista_top"], bool(pest), app["pagina"]):
             app["_top_col"] = (app["vista_top"], bool(pest), app["pagina"])
+            try:
+                columna_izquierda()  # v5.5.5: enseguida (antes despues: las miniaturas quedaban colgadas un rato)
+            except NameError:  # todavia armando la ventana
+                pass
             raiz.after_idle(columna_izquierda)  # v4.9.2: sin miniaturas en Inicio
         ver_ini = en_visor and (app["vista_top"] == "inicio" or (not pest and app["vista_top"] != "herr"))
         ver_herr = en_visor and app["vista_top"] == "herr"
@@ -16386,6 +16420,7 @@ def iniciar_interfaz():
             ined_terminar(True)
         if app.get("vista_top") and mostrar_visor:  # v3.2: tocar un documento deja Inicio / Herramientas
             app["vista_top"] = None
+            mostrar_inicio()  # v5.5.5: enseguida
             raiz.after_idle(lambda: (mostrar_inicio(), dibujar_superior()))
         if i == vis["act"]:
             if mostrar_visor and app["pagina"] != "visor":
@@ -16452,6 +16487,7 @@ def iniciar_interfaz():
             guardar_estado(t_ant)
         if mostrar_visor and app.get("vista_top"):  # v4.0.1: abierto desde Inicio (recientes): se ve enseguida
             app["vista_top"] = None
+            mostrar_inicio()  # v5.5.5: enseguida
             raiz.after_idle(lambda: (mostrar_inicio(), dibujar_superior()))
         cont_pest["n"] += 1
         t_ = {"id": cont_pest["n"], "ruta": r_, "nombre": os.path.basename(r_), "pag": 0, "frac": 0.0,

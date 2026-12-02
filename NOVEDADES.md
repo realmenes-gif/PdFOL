@@ -1,3 +1,10 @@
+## PdFOL v5.5.5 · by Meneses999
+
+- Con PdFOL **ya abierto**, un PDF abierto con doble clic pasa enseguida a la ventana abierta (sin esperar la tarjeta de inicio).
+- Arreglado: al ir a **Inicio (recientes)** desde un documento ya no quedan colgadas las miniaturas ni el Inicio.
+
+**Descarga:** `PdFOL_v5.5.5_portable.zip` (sin instalar) o `PdFOL_v5.5.5_instalador.exe`.
+
 ## PdFOL v5.5.4 · by Meneses999
 
 - Nuevo: al abrir un documento que ya habías visto, PdFOL **pregunta si querés abrirlo en la última página** donde quedaste.
