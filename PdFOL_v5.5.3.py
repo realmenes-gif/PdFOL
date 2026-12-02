@@ -363,12 +363,20 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.5.2"
-VERSION_INTERNA = "5.5.2"
+VERSION = "v5.5.3"
+VERSION_INTERNA = "5.5.3"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.5.3", [
+        "Arreglado: sobre algunas firmas salía una etiqueta naranja «SIGN» (campos de firma vacíos). Ya no se "
+        "muestra, como en los demás lectores.",
+        "Miniaturas: al tocar una página la tira ya no salta al centro; la miniatura queda donde estaba.",
+        "Comparar con «Desplazar juntas»: siguen juntas desde la página que elegiste en cada uno (por ejemplo "
+        "la 10 de uno con la 1 del otro), aunque tengan distinta cantidad de páginas.",
+        "Íconos de PdFOL rehechos con transparencia clásica (las carpetas ya no salen con fondo negro).",
+    ]),
     ("v5.5.2", [
         "Arreglado: al editar un texto escrito varias veces encima (negrita «falsa», como BORRADOR) salía "
         "«BBBBOOOORRRR». Ahora se toma una sola vez y queda en negrita.",
@@ -972,6 +980,51 @@ if __name__ == "__main__":
 
 
 import pymupdf as fitz
+
+
+def _sin_firmas_vacias(metodo):
+    """v5.5.3: MuPDF pinta una etiqueta naranja «SIGN» sobre los campos de firma sin firmar (los otros lectores no
+    muestran nada). Al dibujar, esos campos se ocultan un instante y quedan como estaban (el PDF no cambia)."""
+
+    def envuelto(pg, *a, **k):
+        if getattr(pg, "_pdfol_dibujando", False) or not k.get("annots", True):
+            return metodo(pg, *a, **k)
+        cambios = []
+        try:
+            d_ = pg.parent
+            if getattr(pg, "first_widget", None) is not None:
+                for w in pg.widgets(types=[fitz.PDF_WIDGET_TYPE_SIGNATURE]):
+                    try:
+                        if w.is_signed:
+                            continue
+                    except Exception:
+                        pass
+                    f_ = d_.xref_get_key(w.xref, "F")
+                    v_ = int(f_[1]) if f_[0] == "int" else 0
+                    if not v_ & 2:
+                        cambios.append((w.xref, f_))
+                        d_.xref_set_key(w.xref, "F", str(v_ | 2))
+        except Exception:
+            pass
+        pg._pdfol_dibujando = True
+        try:
+            return metodo(pg, *a, **k)
+        finally:
+            pg._pdfol_dibujando = False
+            for x_, f_ in cambios:
+                try:
+                    pg.parent.xref_set_key(x_, "F", f_[1] if f_[0] != "null" else "null")
+                except Exception:
+                    pass
+
+    return envuelto
+
+
+for _m in ("get_displaylist", "get_pixmap"):
+    try:
+        setattr(fitz.Page, _m, _sin_firmas_vacias(getattr(fitz.Page, _m)))
+    except Exception:
+        pass
 
 
 class _Perezoso:
@@ -9783,7 +9836,8 @@ def iniciar_interfaz():
     v_juntas = tk.BooleanVar(value=True)
     chk_juntas = ctk.CTkCheckBox(barra_vis, text="Desplazar juntas", variable=v_juntas, font=F(12),
                                  text_color=C["texto"], fg_color=C["acento"], hover_color=C["acento_h"],
-                                 border_color=C["texto2"], checkbox_width=18, checkbox_height=18, border_width=2)
+                                 border_color=C["texto2"], checkbox_width=18, checkbox_height=18, border_width=2,
+                                 command=lambda: desfase_juntas())  # v5.5.3: desde donde esta cada una
 
     # ---------- miniaturas (izquierda, se pueden ocultar)
     panel_min = ctk.CTkFrame(col_izq, fg_color=C["tarjeta"], corner_radius=12, border_width=1, border_color=C["borde"],
@@ -10547,8 +10601,11 @@ def iniciar_interfaz():
             self.pag = i
             self.dibujar()
             if self.es_activa():
-                mini_ver(i)
-            sincronizar(self)
+                mini_ver(i, solo_si_fuera=True)  # v5.5.3: la miniatura no salta al centro
+            if vis.get("comp") and v_juntas.get():
+                desfase_juntas()  # v5.5.3: se eligio una pagina: desde aca siguen juntas (la otra no se mueve)
+            else:
+                sincronizar(self)
 
         def ver_rect(self, i, rect):
             """Lleva a la vista el rectangulo (coordenadas de la pagina) de la pagina i."""
@@ -11478,17 +11535,32 @@ def iniciar_interfaz():
         while len(vis["lru"]) > CACHE_TROZOS:
             vis["cache"].pop(vis["lru"].pop(0), None)
 
+    def desfase_juntas():
+        """v5.5.3: cuantas paginas va adelantada la vista derecha respecto de la izquierda (al comparar)."""
+        try:
+            vis["comp_desf"] = vistas[1].posicion()[0] - vistas[0].posicion()[0]
+        except Exception:
+            vis["comp_desf"] = 0
+
     def sincronizar(origen):
-        """Comparar con «Desplazar juntas»: la otra vista sigue a la misma pagina."""
+        """Comparar con «Desplazar juntas»: la otra vista se mueve igual, desde la pagina que tenia (v5.5.3: si
+        en una se eligio la pagina 10 y en la otra la 1, siguen juntas 10-1, 11-2...; ya no vuelve a la primera)."""
         if not vis["comp"] or not v_juntas.get() or origen.bloq:
             return
         otra = vistas[1 - origen.lado]
         if not otra.lay:
             return
+        if "comp_desf" not in vis:
+            desfase_juntas()
         p_, f_ = origen.posicion()
+        d_ = vis.get("comp_desf", 0) * (1 if origen.lado == 0 else -1)
+        q_ = p_ + d_
+        n_o = len(otra.lay["ys"])
+        if q_ < 0 or q_ >= n_o:
+            return  # la otra ya llego a su principio o a su final: se queda ahi
         otra.bloq = True
         try:
-            otra.ir_pos(p_, f_)
+            otra.ir_pos(q_, f_)
             otra.pedir()
         finally:
             otra.bloq = False
@@ -11576,6 +11648,15 @@ def iniciar_interfaz():
         y = 6 + i * MINI_CELDA
         a0, a1 = cvm.canvasy(0), cvm.canvasy(0) + cvm.winfo_height()
         if solo_si_fuera and a0 <= y and y + MINI_CELDA <= a1:
+            return
+        tot_ = max(1, n * MINI_CELDA + 10)
+        if solo_si_fuera and y < a0 and a0 - y <= MINI_CELDA * 2:  # v5.5.3: apenas fuera: lo justo, sin centrar
+            cvm.yview_moveto(max(0.0, (y - 4) / tot_))
+            mini_pedir_dibujo()
+            return
+        if solo_si_fuera and y + MINI_CELDA > a1 and y + MINI_CELDA - a1 <= MINI_CELDA * 2:
+            cvm.yview_moveto(max(0.0, (y + MINI_CELDA + 4 - cvm.winfo_height()) / tot_))
+            mini_pedir_dibujo()
             return
         cvm.yview_moveto(max(0.0, (y - cvm.winfo_height() / 2 + MINI_CELDA / 2) / max(1, n * MINI_CELDA + 10)))
         mini_pedir_dibujo()
@@ -16620,6 +16701,7 @@ def iniciar_interfaz():
         quedar = quedar or vista_activa()
         t_q = quedar.t
         vis["comp"] = app["comparando"] = False
+        vis.pop("comp_desf", None)
         for v_ in vistas:  # v3.6: cada PDF vuelve a como se veia antes de comparar
             t_v = v_.t
             if t_v is not None and t_v.get("vista_previa"):

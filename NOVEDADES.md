@@ -1,3 +1,12 @@
+## PdFOL v5.5.3 · by Meneses999
+
+- Arreglado: ya no aparece la etiqueta naranja **«SIGN»** sobre las firmas.
+- **Miniaturas:** al tocar una página la tira no salta al centro.
+- **Comparar → Desplazar juntas:** siguen juntas desde la página que elegiste en cada documento.
+- Íconos rehechos: las **carpetas** ya no muestran fondo negro.
+
+**Descarga:** `PdFOL_v5.5.3_portable.zip` (sin instalar) o `PdFOL_v5.5.3_instalador.exe`.
+
 ## PdFOL v5.5.2 · by Meneses999
 
 - Arreglado: textos escritos varias veces encima (como **BORRADOR**) ya no salen «BBBBOOOORRRR» al editar.

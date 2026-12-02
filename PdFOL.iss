@@ -2,7 +2,7 @@
 ; Se instala SOLO para el usuario (no pide administrador), en %LOCALAPPDATA%\Programs\PdFOL,
 ; con acceso en el menu Inicio, desinstalador y PdFOL en «Abrir con» para los PDF.
 #ifndef MiVersion
-  #define MiVersion "5.5.2"
+  #define MiVersion "5.5.3"
 #endif
 
 [Setup]
@@ -60,4 +60,5 @@ Root: HKCU; Subkey: "Software\PdFOL\Capabilities\FileAssociations"; ValueType: s
 Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "PdFOL"; ValueData: "Software\PdFOL\Capabilities"; Flags: uninsdeletevalue; Tasks: pdf
 
 [Run]
+Filename: "{sys}\ie4uinit.exe"; Parameters: "-show"; Flags: runhidden nowait skipifdoesntexist
 Filename: "{app}\PdFOL.exe"; Description: "Abrir PdFOL"; Flags: nowait postinstall skipifsilent
