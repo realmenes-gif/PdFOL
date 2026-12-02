@@ -1,3 +1,9 @@
+## PdFOL v5.5.4 · by Meneses999
+
+- Nuevo: al abrir un documento que ya habías visto, PdFOL **pregunta si querés abrirlo en la última página** donde quedaste.
+
+**Descarga:** `PdFOL_v5.5.4_portable.zip` (sin instalar) o `PdFOL_v5.5.4_instalador.exe`.
+
 ## PdFOL v5.5.3 · by Meneses999
 
 - Arreglado: ya no aparece la etiqueta naranja **«SIGN»** sobre las firmas.

@@ -363,12 +363,16 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.5.3"
-VERSION_INTERNA = "5.5.3"
+VERSION = "v5.5.4"
+VERSION_INTERNA = "5.5.4"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.5.4", [
+        "Nuevo: al abrir un documento que ya habías visto, PdFOL pregunta si querés abrirlo en la última página "
+        "donde quedaste.",
+    ]),
     ("v5.5.3", [
         "Arreglado: sobre algunas firmas salía una etiqueta naranja «SIGN» (campos de firma vacíos). Ya no se "
         "muestra, como en los demás lectores.",
@@ -9923,6 +9927,47 @@ def iniciar_interfaz():
                              border_color=C["borde"], width=820)
     lista_rec.pack(fill="x")
 
+    def recordar_ultima_pag(t_):
+        """v5.5.4: guarda en que pagina quedo cada documento (para preguntar al volver a abrirlo)."""
+        try:
+            for v_ in vistas:
+                if v_.t is t_:
+                    v_.recordar()
+            u_ = almacen.datos.setdefault("ult_pag", {})
+            k_ = os.path.normcase(t_["ruta"])
+            u_.pop(k_, None)
+            p_, f_ = int(t_.get("pag", 0)), float(t_.get("frac", 0.0))
+            if f_ > 0.85:  # se veia el borde de abajo: en realidad estaba en la siguiente
+                p_, f_ = p_ + 1, 0.0
+            u_[k_] = [p_, round(f_, 4)]
+            while len(u_) > 300:
+                u_.pop(next(iter(u_)))
+        except Exception:
+            pass
+
+    def preguntar_ultima_pag(t_, intento=0):
+        """v5.5.4: si la ultima vez quedo en otra pagina, pregunta si se abre ahi."""
+        if t_ not in pest or os.environ.get("PDFOL_AUTOPRUEBA"):
+            return
+        u_ = (almacen.datos.get("ult_pag") or {}).get(os.path.normcase(t_["ruta"]))
+        if not u_ or u_[0] <= 0:
+            return
+        v_ = next((v for v in vistas if v.t is t_), None)
+        n_ = len(paginas_de(t_))
+        if v_ is None or u_[0] >= n_:
+            return
+        if not v_.layout():
+            if intento < 40:
+                raiz.after(150, lambda: preguntar_ultima_pag(t_, intento + 1))
+            return
+        if t_.get("pag", 0) != 0:
+            return  # ya se movio solo
+        if messagebox.askyesno(NOMBRE, f"La última vez quedaste en la página {u_[0] + 1} de {n_}.\n\n"
+                                       "¿Querés abrir el documento ahí?", parent=raiz):
+            if t_ in pest and v_.t is t_:
+                v_.ir_pos(u_[0], u_[1])
+                v_.pedir()
+
     def recordar_reciente(r_):
         rec = [x for x in almacen.datos.get("recientes", []) if os.path.normcase(x) != os.path.normcase(r_)]
         almacen.datos["recientes"] = ([r_] + rec)[:12]
@@ -16421,6 +16466,7 @@ def iniciar_interfaz():
         _abrir_documento(r_)  # lo de la v1.1: ruta, paginas, MB, paginas ya listas
         org["ruta"] = r_
         org_cargar([r_])     # el orden de las paginas (lo usan miniaturas, copiar/pegar y Organizar)
+        raiz.after(350, lambda t_=t_: preguntar_ultima_pag(t_))  # v5.5.4
         t_["app"] = {k_: app.get(k_) for k_ in APP_CLAVES}
         medidas_listas(t_)
         if vis["comp"]:
@@ -16559,6 +16605,8 @@ def iniciar_interfaz():
             return
         if preguntar and not confirmar_cierre(t_):
             return
+        recordar_ultima_pag(t_)  # v5.5.4
+        almacen.guardar()
         rutas_t = rutas_de(t_)
         if vis["comp"] and (vistas[0].t is t_ or vistas[1].t is t_):
             separar(quedar=vistas[1] if vistas[0].t is t_ else vistas[0])
@@ -18265,6 +18313,8 @@ def iniciar_interfaz():
         if n_resaltes() and not preguntar_resaltes(None, "salir"):
             return
         app["cerrando"] = True
+        for t_ in list(pest):  # v5.5.4: en que pagina quedo cada uno
+            recordar_ultima_pag(t_)
         try:  # recordar si quedo maximizada o en otro tamano
             maxi = raiz.state() == "zoomed" or (os.name != "nt" and bool(raiz.attributes("-zoomed")))
             if app.get("completa") or raiz.state() == "iconic":
