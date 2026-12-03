@@ -1,3 +1,9 @@
+## PdFOL v5.6.2 · by Meneses999
+
+- Sin el botón «Guardar cambios» sobre la hoja: el **ícono Guardar se pone verde** cuando hay cambios sin guardar.
+
+**Descarga:** `PdFOL_v5.6.2_portable.zip` (sin instalar) o `PdFOL_v5.6.2_instalador.exe`.
+
 ## PdFOL v5.6.1 · by Meneses999
 
 - Nuevo: **Hoja en blanco** del mismo tamaño y orientación que la hoja siguiente (cinta Documento, o clic derecho en la hoja, las miniaturas u Organizar).

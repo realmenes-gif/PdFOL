@@ -363,12 +363,16 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.6.1"
-VERSION_INTERNA = "5.6.1"
+VERSION = "v5.6.2"
+VERSION_INTERNA = "5.6.2"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.6.2", [
+        "Ya no aparece el botón «Guardar cambios» sobre la hoja: el ícono Guardar de la cinta se pone verde "
+        "cuando hay cambios sin guardar y vuelve a la normalidad al guardar.",
+    ]),
     ("v5.6.1", [
         "Nuevo: «Hoja en blanco» (cinta: Documento y el grupo Páginas; también clic derecho en la hoja, en las "
         "miniaturas y en Organizar: antes o después). La hoja sale del mismo tamaño y orientación que la "
@@ -6697,10 +6701,21 @@ def iniciar_interfaz():
 
     logo_tk_c = foto_tk(icono_husky(px(22)))
 
+    def hay_por_guardar():
+        """v5.6.2: hay cambios sin guardar en el documento activo (o resaltados, firmas, textos en cualquiera)."""
+        try:
+            t_ = pest_activa()
+            return bool(n_resaltes() or (t_ and tiene_organizado(t_)))
+        except Exception:
+            return False
+
     def icono_cinta_g(glifo_, tam_):
-        k_ = ("g", glifo_, tam_, modo_oscuro())
+        verde_ = glifo_ == "guardar" and hay_por_guardar()  # v5.6.2: Guardar en verde si hay cambios
+        k_ = ("g", glifo_, tam_, modo_oscuro(), verde_)
         if k_ not in iconos_cinta:
             c_ = COLOR_CINTA.get(glifo_, "#475569")
+            if verde_:
+                c_ = "#16A34A"
             if modo_oscuro() and c_ == "#475569":
                 c_ = "#CBD5E1"
             iconos_cinta[k_] = foto_tk(_icono(glifo_, col("tarjeta"), tam_, glifo=_hex(c_), sin_fondo=True))
@@ -7012,9 +7027,6 @@ def iniciar_interfaz():
                         cinta.create_text(x + ancho_ / 2, y0 + px(39) + n_l * px(12), text=l_, fill=col("texto"),
                                           font=(FAM, 8), tags=("item", "b:" + id_))
                     cinta.create_rectangle(x + 1, y0, x + ancho_ - 1, y1, outline="", fill="", tags=("item", "b:" + id_))
-                    if id_ == "guardar" and n_resaltes():
-                        cinta.create_oval(x + ancho_ / 2 + px(9), y0 + px(3), x + ancho_ / 2 + px(17), y0 + px(11),
-                                          fill=col("acento"), outline="")
                     app["cinta_acc"][id_], app["cinta_ayuda"][id_] = acc_, ay_
                     if id_ == "marcar":
                         app["_x_marcar"] = x
@@ -13958,12 +13970,16 @@ def iniciar_interfaz():
         n = n_resaltes()
         t_ = pest_activa()
         org_ = bool(t_ and tiene_organizado(t_))  # v3.5: tambien paginas copiadas, pegadas o movidas
-        if n or org_:
-            b_guardar_res.configure(text=f"Guardar cambios ({n})" if n else "Guardar cambios")
-            if not b_guardar_res.winfo_ismapped():
-                b_guardar_res.pack(side="right", padx=(6, 0))
-        elif b_guardar_res.winfo_ismapped():
+        # v5.6.2: ya no hay boton «Guardar cambios»: el icono Guardar de la cinta se pone verde
+        if b_guardar_res.winfo_ismapped():
             b_guardar_res.pack_forget()
+        pend_ = bool(n or org_)
+        if app.get("_pend_guardar") != pend_:
+            app["_pend_guardar"] = pend_
+            try:
+                dibujar_cinta()
+            except NameError:
+                pass
 
     def actualizar_resaltes():
         refrescar_boton_guardar()
