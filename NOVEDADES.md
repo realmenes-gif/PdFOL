@@ -1,3 +1,9 @@
+## PdFOL v5.6.1 · by Meneses999
+
+- Nuevo: **Hoja en blanco** del mismo tamaño y orientación que la hoja siguiente (cinta Documento, o clic derecho en la hoja, las miniaturas u Organizar).
+
+**Descarga:** `PdFOL_v5.6.1_portable.zip` (sin instalar) o `PdFOL_v5.6.1_instalador.exe`.
+
 ## PdFOL v5.6.0 · by Meneses999
 
 - Nuevo: **pegar imágenes de otros programas** (Recortes de Windows, Word, Excel, navegador, Explorador) con Ctrl+V, donde está el mouse.

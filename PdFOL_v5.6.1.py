@@ -363,12 +363,17 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.6.0"
-VERSION_INTERNA = "5.6.0"
+VERSION = "v5.6.1"
+VERSION_INTERNA = "5.6.1"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.6.1", [
+        "Nuevo: «Hoja en blanco» (cinta: Documento y el grupo Páginas; también clic derecho en la hoja, en las "
+        "miniaturas y en Organizar: antes o después). La hoja sale del mismo tamaño y orientación que la "
+        "siguiente (si es la última, como la anterior): no hay que configurar nada.",
+    ]),
     ("v5.6.0", [
         "Nuevo: pegar imágenes copiadas en otros programas (Recortes de Windows, Word, Excel, el navegador o un "
         "archivo de imagen copiado en el Explorador): Ctrl+V la pone donde está el mouse. Se mueve, se agranda y se "
@@ -4049,6 +4054,8 @@ GLIFOS = {
     "imagen_g": [_rect(3.5, 4.5, 20.5, 19.5), _arco(8.5, 9.5, 1.8, 0, 360, 12), [(3.5, 17), (9, 12), (13, 15.5),
                                                                                 (16, 13), (20.5, 17)]],
     "extraer": [[(14, 7), (14, 3), (4, 3), (4, 21), (14, 21), (14, 17)], [(9, 12), (21, 12)], [(17, 8), (21, 12), (17, 16)]],
+    "hoja_blanca": [[(14, 3), (5, 3), (5, 21), (19, 21), (19, 8), (14, 3)], [(14, 3), (14, 8), (19, 8)],
+                    [(12, 11), (12, 18)], [(8.5, 14.5), (15.5, 14.5)]],
     "word": [_rect(4.5, 3, 19.5, 21), [(7.5, 8.5), (9.5, 16), (12, 10.5), (14.5, 16), (16.5, 8.5)]],
     "excel": [_rect(4.5, 3, 19.5, 21), [(8, 8.5), (16, 16.5)], [(16, 8.5), (8, 16.5)]],
     "comprimir": [[(12, 2.5), (12, 9)], [(8.5, 5.5), (12, 9), (15.5, 5.5)], [(12, 21.5), (12, 15)],
@@ -6679,7 +6686,7 @@ def iniciar_interfaz():
     COLOR_CINTA = {"abrir": "#E8890C", "guardar": "#2563EB", "guardar_como": "#2563EB", "imprimir": "#475569",
                    "buscar": "#475569", "mano": "#475569", "seleccionar": "#475569", "resaltar": "#EAB308",
                    "area": "#EAB308", "libre": "#EAB308", "cambiar": "#0284C7", "agregar": "#0284C7",
-                   "firmar": "#7C3AED", "organizar_g": "#06B6D4", "extraer": "#2563EB", "unir": "#0891B2",
+                   "firmar": "#7C3AED", "organizar_g": "#06B6D4", "extraer": "#2563EB", "unir": "#0891B2", "hoja_blanca": "#10B981",
                    "girar_izq": "#475569", "girar_der": "#475569", "eliminar": "#DC2626", "comparar": "#0D9488",
                    "aplanar": "#8B5CF6", "foliar": "#F59E0B", "comprimir": "#10B981", "word": "#2B579A",
                    "excel": "#217346", "imagen_g": "#D97706", "marcar_g": "#EF4444", "pagina": "#3B82F6", "perfil": "#EC4899", "apariencia": "#64748B",
@@ -6783,6 +6790,9 @@ def iniciar_interfaz():
                                   "eliminar las de un color"),
                                  ("extraer", "Extraer páginas", "extraer", extraer_desde_visor, False, "g",
                                   "Las páginas elegidas (o la que estás viendo) a un PDF nuevo (Ctrl+E)"),
+                                 ("hoja_blanca", "Hoja en blanco", "hoja_blanca", lambda: insertar_blanca(), False, "g",
+                                  "Agregar una hoja en blanco después de la que estás viendo, del mismo tamaño que la "
+                                  "siguiente"),
                                  ("unir", "Unir PDFs", "unir", lambda: cinta_unir(), False, "g",
                                   "Juntar varios PDF en uno"),
                                  ("girar_izq", "Girar izq.", "girar_izq", lambda: menu_girar(-90), False, "p",
@@ -6810,6 +6820,9 @@ def iniciar_interfaz():
                                   app["pagina"] == "organizar", "g", "Ordenar, copiar, mover y eliminar páginas"),
                                  ("extraer", "Extraer", "extraer", extraer_desde_visor, False, "g",
                                   "Las páginas elegidas (o la que estás viendo) a un PDF nuevo (Ctrl+E)"),
+                                 ("hoja_blanca", "Hoja en blanco", "hoja_blanca", lambda: insertar_blanca(), False, "g",
+                                  "Agregar una hoja en blanco después de la que estás viendo, del mismo tamaño que la "
+                                  "siguiente"),
                                  ("unir", "Unir PDFs", "unir", lambda: cinta_unir(), False, "g",
                                   "Juntar varios PDF en uno")]),
                     ("Procesar", [("foliar", "Foliar", "foliar", lambda: cinta_panel("foliar"), panel == "foliar",
@@ -9130,6 +9143,13 @@ def iniciar_interfaz():
         m_.add_command(label=f"Cortar ({n_})", acelerador="Ctrl+X", command=lambda: org_copiar(True), state=hay_sel)
         m_.add_command(label="Pegar después", acelerador="Ctrl+V", command=org_pegar,
                        state="normal" if org.get("copiado") and org["orden"] else "disabled")
+        if org["orden"]:  # v5.6.1
+            sub_b = menu_contextual(m_)
+            sub_b.add_command(label="Después de lo elegido" if n_ else "Al final",
+                              command=lambda: insertar_blanca(max(org["sel"]) + 1 if org["sel"] else len(org["orden"])))
+            sub_b.add_command(label="Antes de lo elegido" if n_ else "Al principio",
+                              command=lambda: insertar_blanca(min(org["sel"]) if org["sel"] else 0))
+            m_.add_cascade(label="Insertar hoja en blanco", menu=sub_b)
         m_.add_separator()
         m_.add_command(label="Girar ↺", command=lambda: org_girar(-90), state=hay_sel)
         m_.add_command(label="Girar ↻", command=lambda: org_girar(90), state=hay_sel)
@@ -11410,6 +11430,12 @@ def iniciar_interfaz():
                 multi_ = org.get("orden") and len(org.get("sel") or ()) > 1 and i in org["sel"]
                 menu_marcas(m_, pos=None if multi_ else [i])  # v5.0: marcar (con colores) y las marcadas
                 m_.add_separator()
+                if org.get("orden") and not vis["comp"]:  # v5.6.1
+                    sub_b = menu_contextual(m_)
+                    sub_b.add_command(label=f"Después de la página {i + 1}", command=lambda i__=i: insertar_blanca(i__ + 1))
+                    sub_b.add_command(label=f"Antes de la página {i + 1}", command=lambda i__=i: insertar_blanca(i__))
+                    m_.add_cascade(label="Insertar hoja en blanco", menu=sub_b)
+                    m_.add_separator()
                 if vis["comp"] and org.get("orden"):  # v3.5: comparando, la hoja se copia, corta o pega
                     if i not in org["sel"]:
                         org["sel"], org["ancla"] = {i}, i
@@ -11906,6 +11932,10 @@ def iniciar_interfaz():
         m_.add_command(label=f"Cortar ({n_})   Ctrl+X", command=lambda: org_copiar(True))
         m_.add_command(label="Pegar después   Ctrl+V", command=org_pegar,
                        state="normal" if org.get("copiado") else "disabled")
+        sub_b = menu_contextual(m_)  # v5.6.1
+        sub_b.add_command(label="Después de esta", command=lambda: insertar_blanca(max(org["sel"]) + 1))
+        sub_b.add_command(label="Antes de esta", command=lambda: insertar_blanca(min(org["sel"])))
+        m_.add_cascade(label="Insertar hoja en blanco", menu=sub_b)
         sub = menu_contextual(m_)
         otras = [(k_, t_) for k_, t_ in enumerate(pest) if k_ != vis["act"]]
         for k_, t_ in otras:
@@ -11945,6 +11975,48 @@ def iniciar_interfaz():
         org["ancla"] = pos
         org_dibujar()
         return len(nuevos)
+
+    def insertar_blanca(pos=None):
+        """v5.6.1: agrega una hoja en blanco en 'pos' (por defecto, despues de la que se esta viendo o de lo elegido
+        en Organizar), del MISMO tamano que la hoja que queda despues (si es la ultima, como la anterior)."""
+        if not pest or not org.get("orden"):
+            v_estado.set("Abrí un PDF para agregarle una hoja en blanco.")
+            return
+        n_ = len(org["orden"])
+        if pos is None:
+            if app["pagina"] == "organizar" and org.get("sel"):
+                pos = max(org["sel"]) + 1
+            else:
+                pos = vista_activa().pag + 1
+        pos = max(0, min(int(pos), n_))
+        fid, pg_, giro = org["orden"][pos] if pos < n_ else org["orden"][pos - 1]
+        try:
+            with fitz.open(org["fuentes"][fid]) as d_:
+                r_ = d_[pg_].rect  # como se ve (con su propio giro)
+            w_, h_ = r_.width, r_.height
+            if giro % 180:
+                w_, h_ = h_, w_
+            import tempfile as _tf
+            c_ = os.path.join(_tf.gettempdir(), "PdFOL_blancas")
+            os.makedirs(c_, exist_ok=True)
+            arch = os.path.join(c_, f"blanca_{w_:.2f}x{h_:.2f}.pdf")
+            if not os.path.isfile(arch):
+                with fitz.open() as d2:
+                    d2.new_page(width=w_, height=h_)
+                    d2.save(arch)
+        except Exception as e:
+            v_estado.set(f"No se pudo agregar la hoja en blanco: {e}")
+            return
+        org_insertar([(arch, 0, 0)], pos)
+        for w__ in vistas:
+            w__.lay_k = None
+        visor_pedir_dibujo()
+        mini_pedir_dibujo()
+        if app["pagina"] == "visor":
+            raiz.after(250, lambda: vista_activa().ir(pos))
+        cm_ = 2.54 / 72
+        v_estado.set(f"Hoja en blanco agregada como página {pos + 1} ({w_ * cm_:.1f} × {h_ * cm_:.1f} cm, como la "
+                     f"{'siguiente' if pos < n_ else 'anterior'}) · Ctrl+Z la quita · Guardar la deja en el PDF.")
 
     def insignia_en(v_, ev):
         cx_, cy_ = v_.cv.canvasx(ev.x), v_.cv.canvasy(ev.y)
