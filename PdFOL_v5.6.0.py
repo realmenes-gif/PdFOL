@@ -363,12 +363,19 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.5.6"
-VERSION_INTERNA = "5.5.6"
+VERSION = "v5.6.0"
+VERSION_INTERNA = "5.6.0"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.6.0", [
+        "Nuevo: pegar imágenes copiadas en otros programas (Recortes de Windows, Word, Excel, el navegador o un "
+        "archivo de imagen copiado en el Explorador): Ctrl+V la pone donde está el mouse. Se mueve, se agranda y se "
+        "borra como las firmas.",
+        "Nuevo: clic derecho sobre una imagen o firma puesta: «Delante del texto» o «Detrás del texto (de fondo)», "
+        "transparencia (75 %, 50 %, 25 %) y «Quitar el fondo blanco».",
+    ]),
     ("v5.5.6", [
         "Arreglado: copiar y pegar imágenes y cuadros de texto (en el mismo PDF o entre PDFs) a veces no hacía "
         "nada, porque el teclado había quedado en otro lado (otra pestaña, un botón). Ahora Ctrl+C, Ctrl+V, Ctrl+Z "
@@ -4285,6 +4292,53 @@ def carpeta_firmas():
     d_ = os.path.join(_carpeta_config(), "PdFOL_firmas")
     os.makedirs(d_, exist_ok=True)
     return d_
+
+
+def portapapeles_seq():
+    """v5.6.0: numero de cambio del portapapeles de Windows (sube cada vez que cualquier programa copia)."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+        return int(ctypes.windll.user32.GetClipboardSequenceNumber())
+    except Exception:
+        return None
+
+
+def imagen_del_portapapeles():
+    """v5.6.0: la imagen que hay en el portapapeles (Recortes de Windows, Word, Excel, el navegador...) o un
+    archivo de imagen copiado en el Explorador. None si no hay."""
+    try:
+        from PIL import ImageGrab
+        d_ = ImageGrab.grabclipboard()
+    except Exception:
+        return None
+    try:
+        if isinstance(d_, Image.Image):
+            d_.load()
+            return d_
+        if isinstance(d_, (list, tuple)):
+            for f_ in d_:
+                if isinstance(f_, str) and os.path.splitext(f_)[1].lower() in (
+                        ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp"):
+                    with Image.open(f_) as im_:
+                        im_.load()
+                        return im_.copy()
+    except Exception:
+        pass
+    return None
+
+
+def blanco_transparente(img):
+    """v5.6.0: el blanco (y casi blanco) de una imagen queda transparente, sin recortarla (el tamano no cambia)."""
+    img = img.convert("RGBA")
+    r_, g_, b_, a_ = img.split()
+    inv = [c_.point(lambda v: 255 - v) for c_ in (r_, g_, b_)]
+    dist = ImageChops.lighter(ImageChops.lighter(inv[0], inv[1]), inv[2])  # cuanto se aleja del blanco
+    t0, t1 = 16, 60
+    alfa = dist.point(lambda v: 0 if v <= t0 else 255 if v >= t1 else int((v - t0) * 255 / (t1 - t0)))
+    img.putalpha(ImageChops.multiply(alfa, a_))
+    return img
 
 
 def quitar_fondo_imagen(img, quitar=True, intensidad=50):
@@ -11396,9 +11450,15 @@ def iniciar_interfaz():
                     m_.add_command(label=que_, command=lambda: quitar_resaltado(ruta, pag, toco[-1]),
                                    punto="#EF4444")
                     m_.add_separator()
+                if toco and toco[-1]["tipo"] == "firma" and not toco[-1].get("borrada"):  # v5.6.0
+                    menu_opciones_imagen(m_, toco[-1])
                 if toco and toco[-1]["tipo"] in EDITABLES and not toco[-1].get("borrada"):  # v5.2
                     m_.add_command(label="Copiar " + ("imagen" if toco[-1]["tipo"] == "firma" else "cuadro de texto"),
                                    command=lambda it__=toco[-1]: copiar_obj(it__), acelerador="Ctrl+C")
+                if imagen_del_portapapeles() is not None:  # v5.6.0
+                    cpos_w = (self.cv.canvasx(ev.x), self.cv.canvasy(ev.y))
+                    m_.add_command(label="Pegar imagen copiada (Recortes, Word…)", punto="#0EA5E9",
+                                   command=lambda c__=cpos_w: pegar_de_windows(self, c__, forzar=True))
                 if vis.get("obj_copiado"):
                     cpos_ = (self.cv.canvasx(ev.x), self.cv.canvasy(ev.y))
                     m_.add_command(label="Pegar aquí", command=lambda c__=cpos_: pegar_obj(self, c__),
@@ -11501,6 +11561,8 @@ def iniciar_interfaz():
             elif (ctrl and k_.lower() == "c" and not vis.get("ined") and vis.get("edit_item")
                   and not vis["edit_item"][2].get("borrada") and vis["edit_item"][2]["tipo"] in EDITABLES):
                 copiar_obj(vis["edit_item"][2])  # v5.2: copiar un cuadro de texto o una imagen
+            elif ctrl and k_.lower() == "v" and not vis.get("ined") and pegar_de_windows(self):
+                pass  # v5.6.0: imagen copiada en otro programa (Recortes de Windows, Word...)
             elif (ctrl and k_.lower() == "v" and not vis.get("ined") and vis.get("obj_copiado")
                   and vis.get("ult_copia") == "obj"):
                 pegar_obj(self)
@@ -13318,6 +13380,119 @@ def iniciar_interfaz():
         vis["obj_copiado"], vis["ult_copia"], vis["n_pegado"] = o_, "obj", 0
         v_estado.set(("Imagen copiada" if o_["tipo"] == "firma" else "Cuadro de texto copiado")
                      + " · Ctrl+V lo pega donde esté el mouse (en esta u otra hoja).")
+
+    def marcar_copia_propia():
+        """v5.6.0: PdFOL acaba de copiar algo: un Ctrl+V pega lo de PdFOL (no lo que haya de Windows)."""
+        vis["seq_propia"] = portapapeles_seq()
+
+    def con_marca(fn):
+        def envuelto(*a, **k):
+            r_ = fn(*a, **k)
+            try:
+                marcar_copia_propia()
+            except Exception:
+                pass
+            return r_
+        return envuelto
+
+    def hay_copia_propia():
+        return bool(vis.get("obj_copiado") or org.get("copiado"))
+
+    def carpeta_pegadas():
+        import tempfile as _tf
+        c_ = os.path.join(_tf.gettempdir(), "PdFOL_pegadas")
+        os.makedirs(c_, exist_ok=True)
+        return c_
+
+    def pegar_de_windows(vista, cpos=None, forzar=False):
+        """v5.6.0: Ctrl+V con una imagen copiada en otro programa (Recortes, Word, Excel, navegador, Explorador):
+        se pone en la hoja donde esta el mouse, como una imagen que se mueve, se agranda y se borra."""
+        if not forzar:
+            seq_ = portapapeles_seq()
+            if seq_ is None:
+                if hay_copia_propia():
+                    return False
+            elif hay_copia_propia() and seq_ == vis.get("seq_propia"):
+                return False  # lo ultimo que se copio fue en PdFOL
+        img = imagen_del_portapapeles()
+        if img is None or not vista.lay:
+            return False
+        if cpos is None:
+            px_ = vista.cv.winfo_pointerx() - vista.cv.winfo_rootx()
+            py_ = vista.cv.winfo_pointery() - vista.cv.winfo_rooty()
+            cpos = (vista.cv.canvasx(px_), vista.cv.canvasy(py_))
+        base = vista._punto_pagina(*cpos)
+        if base:
+            p_ = fitz.Point(cpos[0] - base[4], cpos[1] - base[5]) * ~base[3]
+        else:
+            base = vista._punto_pagina(0, 0, i=vista.pag)
+            if not base:
+                return False
+            p_ = None
+        _i, ruta, pag = base[0], base[1], base[2]
+        try:
+            img = img.convert("RGBA")
+            arch = os.path.join(carpeta_pegadas(), f"pegada_{os.getpid()}_{int(time.time() * 1000)}.png")
+            img.save(arch)
+        except Exception as e:
+            v_estado.set(f"No se pudo pegar la imagen: {e}")
+            return True
+        dims = vista.lay["dims"][_i]
+        w_, h_ = img.width * 0.75, img.height * 0.75  # pixeles de pantalla (96 ppp) -> puntos
+        k_ = min(1.0, dims[0] * 0.8 / max(1.0, w_), dims[1] * 0.8 / max(1.0, h_))
+        w_, h_ = max(8.0, w_ * k_), max(8.0, h_ * k_)
+        if p_ is None:
+            p_ = fitz.Point(dims[0] / 2, dims[1] / 2)
+        x0 = min(max(0.0, p_.x - w_ / 2), max(0.0, dims[0] - w_))
+        y0 = min(max(0.0, p_.y - h_ / 2), max(0.0, dims[1] - h_))
+        agregar_item(ruta, pag, {"tipo": "firma", "rect": (x0, y0, x0 + w_, y0 + h_), "archivo": arch, "base": arch,
+                                 "ruta": ruta, "pag": pag, "pegada": True})
+        visor_pedir_dibujo()
+        v_estado.set("Imagen pegada · arrastrala para moverla, la esquina cambia el tamaño · clic derecho: "
+                     "delante/detrás del texto, transparencia, quitar el fondo blanco.")
+        return True
+
+    def opciones_imagen(it_, **cambios):
+        """v5.6.0: delante/detras del texto, transparencia y fondo blanco transparente de una imagen puesta."""
+        guardar_historia()
+        it_.setdefault("base", it_["archivo"])
+        it_.update(cambios)
+        if "opac" in cambios or "sin_fondo" in cambios:
+            try:
+                img = Image.open(it_["base"]).convert("RGBA")
+                if it_.get("sin_fondo"):
+                    img = blanco_transparente(img)
+                op_ = int(it_.get("opac", 100))
+                if op_ < 100:
+                    img.putalpha(img.getchannel("A").point(lambda v: v * op_ // 100))
+                if op_ >= 100 and not it_.get("sin_fondo"):
+                    it_["archivo"] = it_["base"]
+                else:
+                    arch = os.path.join(carpeta_pegadas(), f"ajuste_{os.getpid()}_{int(time.time() * 1000)}.png")
+                    img.save(arch)
+                    it_["archivo"] = arch
+            except Exception as e:
+                v_estado.set(f"No se pudo cambiar la imagen: {e}")
+        tocar(it_)
+        actualizar_resaltes()
+        visor_pedir_dibujo()
+        v_estado.set(f"{n_resaltes()} cambio(s) sin guardar · Ctrl+Z deshace · Ctrl+S guarda en el PDF.")
+
+    def menu_opciones_imagen(m_, it_):
+        detras_ = bool(it_.get("detras"))
+        m_.add_command(label=("✓ " if not detras_ else "") + "Delante del texto",
+                       command=lambda: opciones_imagen(it_, detras=False))
+        m_.add_command(label=("✓ " if detras_ else "") + "Detrás del texto (de fondo)",
+                       command=lambda: opciones_imagen(it_, detras=True))
+        sub_ = menu_contextual(m_)
+        op_ = int(it_.get("opac", 100))
+        for v_ in (100, 75, 50, 25):
+            sub_.add_command(label=("✓ " if op_ == v_ else "") + (f"{v_}%" if v_ < 100 else "100% (sin transparencia)"),
+                             command=lambda v__=v_: opciones_imagen(it_, opac=v__))
+        m_.add_cascade(label=f"Transparencia ({100 - op_}%)" if op_ < 100 else "Transparencia", menu=sub_)
+        m_.add_command(label="Devolver el fondo blanco" if it_.get("sin_fondo") else "Quitar el fondo blanco",
+                       command=lambda: opciones_imagen(it_, sin_fondo=not it_.get("sin_fondo")))
+        m_.add_separator()
 
     def pegar_obj(vista, cpos=None):
         o_ = vis.get("obj_copiado")
@@ -16208,6 +16383,34 @@ def iniciar_interfaz():
         except Exception:
             return (255, 255, 255)
 
+    cache_detras = {}
+
+    def imagen_detras(item, img, z):
+        """v5.6.0: como se ve una imagen puesta «detrás del texto»: la hoja (texto, lineas) encima de la imagen."""
+        ruta, pag = item.get("ruta"), item.get("pag")
+        if ruta is None or pag is None:
+            return None
+        r_ = fitz.Rect(item["rect"])
+        k_ = (ruta, pag, ver_arch(ruta), tuple(round(v_, 2) for v_ in r_), round(z, 3), item["archivo"])
+        if k_ not in cache_detras:
+            res_ = None
+            try:
+                with fitz.open(ruta) as d_:
+                    pg_ = d_[pag]
+                    if not pg_.rotation:
+                        pix = pg_.get_pixmap(matrix=fitz.Matrix(z, z), clip=r_, annots=False)
+                        hoja = Image.frombytes("RGB", (pix.width, pix.height), pix.samples).resize(img.size)
+                        blanco = Image.new("RGBA", img.size, (255, 255, 255, 255))
+                        sobre = Image.alpha_composite(blanco, img).convert("RGB")
+                        res_ = ImageChops.multiply(sobre, hoja).convert("RGBA")
+                        res_.putalpha(255)
+            except Exception:
+                res_ = None
+            if len(cache_detras) > 40:
+                cache_detras.clear()
+            cache_detras[k_] = res_
+        return cache_detras[k_]
+
     def imagen_edicion(item, M):
         """Firma, sello o texto como imagen en pantalla (y su esquina relativa a la pagina)."""
         r_ = fitz.Rect(item["rect"])
@@ -16224,6 +16427,8 @@ def iniciar_interfaz():
                 except Exception:
                     cache_firma[k_] = Image.new("RGBA", (10, 10), (0, 0, 0, 0))
             img = cache_firma[k_].resize((w_, h_), Image.LANCZOS)
+            if item.get("detras"):  # v5.6.0: de fondo: el texto de la hoja se ve por encima
+                img = imagen_detras(item, img, z) or img
         else:
             d_ = fitz.open()
             pg = d_.new_page(width=max(1.0, r_.width), height=max(1.0, r_.height))
@@ -16276,7 +16481,7 @@ def iniciar_interfaz():
         for it_ in items_:
             if it_["tipo"] == "firma" and not it_.get("borrada"):
                 pg.insert_image(fitz.Rect(it_["rect"]) * dm, filename=it_["archivo"], rotate=pg.rotation,
-                                overlay=True)
+                                overlay=not it_.get("detras"))  # v5.6.0: «Detrás del texto» = de fondo
             elif it_["tipo"] == "texto_n":
                 if it_.get("fondo"):
                     pg.draw_rect(fitz.Rect(it_["rect"]) * dm, color=None, fill=(1, 1, 1), overlay=True)
@@ -17530,6 +17735,15 @@ def iniciar_interfaz():
             return
 
     raiz.bind("<Key>", teclas_de_ventana, add="+")
+    # v5.6.0: lo que copia PdFOL queda marcado (Ctrl+V sabe si lo ultimo se copio aqui o en otro programa)
+    copiar_obj = con_marca(copiar_obj)
+    copiar_imagenes = con_marca(copiar_imagenes)
+    copiar_seleccion = con_marca(copiar_seleccion)
+    copiar_texto_sel = con_marca(copiar_texto_sel)
+    copiar_texto_ocr = con_marca(copiar_texto_ocr)
+    org_copiar = con_marca(org_copiar)
+    _teclas_pag0 = teclas_paginas
+    teclas_paginas = lambda k_, *a, **k: (_teclas_pag0(k_, *a, **k), marcar_copia_propia() if k_ in ("c", "x") else None)[0]
     raiz.bind("<Control-S>", guardar_resaltados_dialogo)
     raiz.bind("<F3>", lambda e: busq_mover(-1 if e.state & 0x1 else 1))
     raiz.bind("<Control-Tab>", lambda e: (activar_pestana((vis["act"] + 1) % len(pest)) if pest else None, "break")[1])

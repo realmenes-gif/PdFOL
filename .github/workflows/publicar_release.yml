@@ -73,7 +73,7 @@ jobs:
             --manifest PdFOL.manifest `
             --collect-all pymupdf --collect-all pikepdf --collect-all customtkinter --collect-all tkinterdnd2 --collect-submodules fontTools --collect-submodules pdf2docx --collect-data docx `
             --hidden-import PIL._tkinter_finder --hidden-import PIL.ImageTk --hidden-import PIL.JpegImagePlugin `
-            --hidden-import PIL.PngImagePlugin --hidden-import PIL.IcoImagePlugin --hidden-import PIL.BmpImagePlugin `
+            --hidden-import PIL.PngImagePlugin --hidden-import PIL.IcoImagePlugin --hidden-import PIL.BmpImagePlugin --hidden-import PIL.ImageGrab `
             --exclude-module PIL._avif --exclude-module PIL.AvifImagePlugin `
             --add-data "fuentes;fuentes" --add-data "tessdata;tessdata" "${{ steps.ver.outputs.archivo }}"
 
