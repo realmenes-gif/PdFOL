@@ -363,12 +363,20 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.5.5"
-VERSION_INTERNA = "5.5.5"
+VERSION = "v5.5.6"
+VERSION_INTERNA = "5.5.6"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.5.6", [
+        "Arreglado: copiar y pegar imágenes y cuadros de texto (en el mismo PDF o entre PDFs) a veces no hacía "
+        "nada, porque el teclado había quedado en otro lado (otra pestaña, un botón). Ahora Ctrl+C, Ctrl+V, Ctrl+Z "
+        "y Ctrl+Y siempre llegan a la hoja.",
+        "Arreglado: después de cambiar un texto (sin guardar todavía) quedaba trabado el modo Texto y no se podían "
+        "elegir, copiar ni mover firmas, sellos o imágenes. Ahora un clic fuera de los textos vuelve a Seleccionar, "
+        "y con el panel Texto abierto un clic en una imagen la elige.",
+    ]),
     ("v5.5.5", [
         "Con PdFOL ya abierto, un PDF abierto desde el Explorador pasa enseguida a la ventana abierta (sin la "
         "espera de la tarjeta de inicio).",
@@ -11037,6 +11045,7 @@ def iniciar_interfaz():
                     if any(it_["tipo"] in ("texto_n", "reemplazo") and fitz.Rect(caja_texto(it_)).contains(pt_t)
                            for it_ in vis["res"].get(b_t[1], {}).get(b_t[2], [])):
                         abrir_panel("texto")
+                        app["panel_auto"] = True  # v5.5.6: se abrio solo: un clic fuera de los textos lo cierra
             if app["pagina"] == "visor" and app.get("panel") in ("firmar", "texto") and not vis["modo_res"]:
                 if edicion_press(self, ev):  # v2.6: firmar, sellar y texto
                     if not getattr(self, "_ed", None):
@@ -15780,6 +15789,20 @@ def iniciar_interfaz():
             visor_pedir_dibujo()
             if soltada and app.get("panel") == "texto" and v_tmodo.get() == "Agregar":
                 return True  # v4.1.1: como en Word, el clic afuera solo suelta el recuadro (no crea otro)
+        if app.get("panel") == "texto" and app.get("panel_auto"):
+            # v5.5.6: el panel Texto se abrio solo (clic en un texto ya cambiado): un clic fuera de los textos
+            # vuelve a Seleccionar (antes quedaba trabado en Texto hasta guardar: no se podian elegir firmas,
+            # sellos ni imagenes, ni copiarlas)
+            cerrar_panel()
+            return False
+        if (app.get("panel") == "texto" and v_tmodo.get() != "Agregar" and v_herr.get() == "Seleccionar"
+                and not recien_cerrado and not es_escaneo(ruta, pag)):
+            chars_ = caracteres_de(ruta, pag) or []
+            sobre_t = any(c_[0] - 1 <= p_[0] <= c_[2] + 1 and c_[1] - 1 <= p_[1] <= c_[3] + 1 for c_ in chars_)
+            if not sobre_t:  # v5.5.6: clic en una imagen, firma o sello (no en texto): se elige como en Seleccionar
+                im_ = imagen_en(ruta, pag, fitz.Point(p_), sin_fondo=True)
+                if im_ and not img_ya_editada(ruta, pag, im_["bbox"]):
+                    return False
         if recien_cerrado and app.get("panel") == "texto" and v_tmodo.get() == "Agregar":
             vista._ed = {"modo": "nada"}
             return True
@@ -16836,6 +16859,7 @@ def iniciar_interfaz():
     iconos_panel = _IconosPanel()
 
     def abrir_panel(clave):
+        app["panel_auto"] = False  # v5.5.6: abierto a proposito (lo pone en True quien lo abre solo)
         if vis.get("ined"):  # v4.1: lo que se estaba escribiendo en la hoja queda puesto
             ined_terminar(True)
         asegurar_pagina(clave)
@@ -17481,6 +17505,31 @@ def iniciar_interfaz():
     raiz.bind("<Control-P>", abrir_imprimir)
     raiz.bind("<Control-s>", guardar_resaltados_dialogo)
     raiz.bind("<Delete>", quitar_editado, add="+")
+
+    def teclas_de_ventana(ev):
+        """v5.5.6: Ctrl+C / Ctrl+V / Ctrl+X / Ctrl+Z / Ctrl+Y / Esc llegan a la hoja aunque el teclado este en
+        otro lado (despues de cambiar de pestana o tocar un boton). Antes el pegar «no hacia nada»."""
+        try:
+            w_ = ev.widget
+            if not isinstance(w_, tk.Misc) or w_.winfo_toplevel() is not raiz:
+                return
+            if any(w_ is v_.cv for v_ in vistas) or w_ is cvm:
+                return  # la hoja (o las miniaturas) ya lo atienden
+            if w_.winfo_class() in ("Entry", "Text", "Spinbox", "TEntry", "TCombobox", "TSpinbox", "Listbox"):
+                return  # escribiendo en una casilla: es para la casilla
+            ctrl_ = bool(ev.state & 0x4)
+            k_ = (ev.keysym or "").lower()
+            if not ((ctrl_ and k_ in ("c", "v", "x", "z", "y")) or k_ == "escape"):
+                return
+            if app["pagina"] != "visor" or app.get("vista_top") or not pest or vis.get("ined"):
+                return
+            v_ = vista_activa()
+            v_.cv.focus_set()
+            return v_._teclas(ev)
+        except Exception:
+            return
+
+    raiz.bind("<Key>", teclas_de_ventana, add="+")
     raiz.bind("<Control-S>", guardar_resaltados_dialogo)
     raiz.bind("<F3>", lambda e: busq_mover(-1 if e.state & 0x1 else 1))
     raiz.bind("<Control-Tab>", lambda e: (activar_pestana((vis["act"] + 1) % len(pest)) if pest else None, "break")[1])

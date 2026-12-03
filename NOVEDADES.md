@@ -1,3 +1,10 @@
+## PdFOL v5.5.6 · by Meneses999
+
+- Arreglado: **copiar y pegar** imágenes y cuadros de texto, en el mismo PDF o entre PDFs (Ctrl+C / Ctrl+V siempre llegan a la hoja).
+- Arreglado: después de editar un texto sin guardar ya se pueden **elegir, copiar y mover firmas, sellos e imágenes**.
+
+**Descarga:** `PdFOL_v5.5.6_portable.zip` (sin instalar) o `PdFOL_v5.5.6_instalador.exe`.
+
 ## PdFOL v5.5.5 · by Meneses999
 
 - Con PdFOL **ya abierto**, un PDF abierto con doble clic pasa enseguida a la ventana abierta (sin esperar la tarjeta de inicio).
