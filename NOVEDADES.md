@@ -1,3 +1,14 @@
+## PdFOL v5.6.3 · by Meneses999
+
+- Las **miniaturas** muestran enseguida las imágenes pegadas, firmas y textos sin guardar.
+- Nuevo: **girar** imágenes, firmas y sellos puestos (clic derecho).
+- Arreglado: cada **hoja en blanco** es independiente (lo puesto en una ya no aparece en otra).
+- Arreglado: la raya que **tachaba los números** de las miniaturas.
+- Arreglado: al **cerrar**, PdFOL ya no queda corriendo escondido (se puede renombrar el PDF).
+- **Foliar** ya no se activa solo al agregar PDF en Organizar.
+
+**Descarga:** `PdFOL_v5.6.3_portable.zip` (sin instalar) o `PdFOL_v5.6.3_instalador.exe`.
+
 ## PdFOL v5.6.2 · by Meneses999
 
 - Sin el botón «Guardar cambios» sobre la hoja: el **ícono Guardar se pone verde** cuando hay cambios sin guardar.

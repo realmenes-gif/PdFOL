@@ -363,12 +363,22 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.6.2"
-VERSION_INTERNA = "5.6.2"
+VERSION = "v5.6.3"
+VERSION_INTERNA = "5.6.3"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.6.3", [
+        "Las miniaturas muestran enseguida lo puesto sin guardar (imágenes pegadas, firmas, sellos, textos).",
+        "Nuevo: girar imágenes, firmas y sellos puestos (clic derecho: girar a la derecha / izquierda).",
+        "Arreglado: las hojas en blanco eran todas la misma: lo que se le ponía a una aparecía en las otras. "
+        "Ahora cada una es independiente.",
+        "Arreglado: la raya de color que tachaba los números de las miniaturas (las hojas en blanco ya no cuentan "
+        "como otro documento y la barrita va debajo del número).",
+        "Arreglado: al cerrar PdFOL podía quedar corriendo escondido y no dejaba renombrar el PDF.",
+        "Foliar ya no se activa solo al agregar PDF en Organizar (ni viene activado).",
+    ]),
     ("v5.6.2", [
         "Ya no aparece el botón «Guardar cambios» sobre la hoja: el ícono Guardar de la cinta se pone verde "
         "cuando hay cambios sin guardar y vuelve a la normalidad al guardar.",
@@ -4303,6 +4313,11 @@ def carpeta_firmas():
     d_ = os.path.join(_carpeta_config(), "PdFOL_firmas")
     os.makedirs(d_, exist_ok=True)
     return d_
+
+
+def es_hoja_blanca(ruta):
+    """v5.6.3: hoja en blanco agregada por PdFOL (archivo temporal)."""
+    return "PdFOL_blancas" in str(ruta)
 
 
 def portapapeles_seq():
@@ -8843,17 +8858,18 @@ def iniciar_interfaz():
         y1 = y0 + cv.winfo_height()
         f0 = max(0, int(y0 // ch) - 1)
         f1 = min(filas, int(y1 // ch) + 2)
-        multi = len(org["fuentes"]) > 1
+        multi = len([f_ for f_ in org["fuentes"] if not es_hoja_blanca(f_)]) > 1  # v5.6.3
         for i in range(f0 * cols, min(n, f1 * cols)):
             fid, pag, rot = org["orden"][i]
             x, y = org_pos(i, geo)
             sel = i in org["sel"]
-            if multi and not sel:  # fondo sutil del color de su documento
+            blanca_ = es_hoja_blanca(org["fuentes"][fid])
+            if multi and not sel and not blanca_:  # fondo sutil del color de su documento
                 cv.create_rectangle(x + 4, y + 2, x + cw - 8, y + ch - 8, outline="", fill=color_doc(fid, "fondo"),
                                     tags=("celda", f"i{i}"))
             cv.create_rectangle(x + 2, y, x + cw - 6, y + ch - 6, outline=col("acento") if sel else "",
                                 fill=col("suave") if sel else "", width=2, tags=("celda", f"i{i}"))
-            if multi:  # barra del documento, visible tambien si esta seleccionada
+            if multi and not blanca_:  # barra del documento, visible tambien si esta seleccionada
                 cv.create_rectangle(x + 4, y + ch - 13, x + cw - 8, y + ch - 9, outline="",
                                     fill=color_doc(fid, "barra"), tags=("celda", f"i{i}"))
             img = org_mini(fid, pag, rot, tam)
@@ -8911,13 +8927,16 @@ def iniciar_interfaz():
             txt += f"  ·  {len(org['sel'])} seleccionadas" if org["sel"] else ""
             v_org_info.set(txt)
         # leyenda de colores por documento
-        firma = (tuple(org["fuentes"]) if len(org["fuentes"]) > 1 and n else (), modo_oscuro())
+        firma = (tuple(f_ for f_ in org["fuentes"] if not es_hoja_blanca(f_))
+                 if len([f_ for f_ in org["fuentes"] if not es_hoja_blanca(f_)]) > 1 and n else (), modo_oscuro())
         if firma != org.get("firma_leyenda"):
             org["firma_leyenda"] = firma
             for w_ in leyenda.winfo_children():
                 w_.destroy()
             if firma[0]:  # uno por renglon, en la columna izquierda
                 for fid, r_ in enumerate(org["fuentes"]):
+                    if es_hoja_blanca(r_):
+                        continue
                     item = ctk.CTkFrame(leyenda.real(), fg_color="transparent")
                     item.pack(fill="x", pady=(0, 3))
                     ctk.CTkFrame(item, width=14, height=14, corner_radius=4, fg_color=color_doc(fid, "barra")).pack(
@@ -9699,8 +9718,8 @@ def iniciar_interfaz():
                 org_cargar([pares[0][1]])
             else:
                 org_cargar([b_ for _, b_ in pares], agregar=True, pos=pos)
-                foliar_al_unir()
-                v_estado.set(f"PDF agregados: {len(pares)}. Foliar quedó activado. Ordená y presioná «Procesar».")
+                # v5.6.3: Foliar ya no se prende solo al agregar (se prende a mano si se quiere)
+                v_estado.set(f"PDF agregados: {len(pares)}. Ordená y guardá (Foliar se activa a mano si lo querés).")
 
         if nuevo:
             org["ruta"] = rutas[0]
@@ -11777,7 +11796,8 @@ def iniciar_interfaz():
         actual_ = vista_activa().pag if vista_activa().t is t_ else t_.get("pag", 0)
         sel = org["sel"] if org.get("orden") else set()
         busq = vis["busq"] if (vis["busq"] and vis["busq"]["tab"] == t_["id"]) else None
-        multi = len(org.get("fuentes") or []) > 1
+        fuentes_reales = [f_ for f_ in (org.get("fuentes") or []) if not es_hoja_blanca(f_)]
+        multi = len(fuentes_reales) > 1
         pedidos = []
         for i in range(i0, i1 + 1):
             ruta, pag, rot = pags[i]
@@ -11800,9 +11820,21 @@ def iniciar_interfaz():
                 cvm.create_rectangle(cx - vw * z / 2, cy - vh * z / 2, cx + vw * z / 2, cy + vh * z / 2,
                                      fill=col("campo"), outline=col("borde"))
                 pedidos.append((k_, ruta, pag, z, rot, parar, None, None))
-            if multi:  # color del documento de origen (como en Organizar)
+            if ft is not None:  # v5.6.3: lo puesto sin guardar (imagenes pegadas, firmas, textos) tambien se ve
+                try:
+                    dm_ = vis["med"][ruta][pag]
+                    M_ = matriz_vista(dm_[0], dm_[1], z, rot, parar)
+                    ox_, oy_ = cx - ft.width() // 2, cy - ft.height() // 2
+                    for it_ in vis["res"].get(ruta, {}).get(pag, []):
+                        if it_["tipo"] == "giro":
+                            continue
+                        bx_, by_, fi_ = capa_item(it_, M_, ("mini", round(z, 4), rot, parar))
+                        cvm.create_image(ox_ + bx_, oy_ + by_, image=fi_, anchor="nw")
+                except Exception:
+                    pass
+            if multi and not es_hoja_blanca(ruta):  # color del documento de origen (como en Organizar)
                 fid_ = org["fuentes"].index(ruta) if ruta in org["fuentes"] else 0
-                cvm.create_rectangle(14, y + MINI_CELDA - 14, Wm - 14, y + MINI_CELDA - 11, outline="",
+                cvm.create_rectangle(Wm // 2 - 18, y + MINI_CELDA - 8, Wm // 2 + 18, y + MINI_CELDA - 5, outline="",
                                      fill=color_doc(fid_, "barra"))
             if busq and i in busq["por_pos"]:  # punto amarillo: tiene resultados
                 cvm.create_oval(Wm - 30, y + 8, Wm - 18, y + 20, fill="#FFC800", outline="#C99A00")
@@ -11988,7 +12020,7 @@ def iniciar_interfaz():
         org_dibujar()
         return len(nuevos)
 
-    def insertar_blanca(pos=None):
+    def insertar_blanca(pos=None):  # noqa: C901
         """v5.6.1: agrega una hoja en blanco en 'pos' (por defecto, despues de la que se esta viendo o de lo elegido
         en Organizar), del MISMO tamano que la hoja que queda despues (si es la ultima, como la anterior)."""
         if not pest or not org.get("orden"):
@@ -12011,11 +12043,12 @@ def iniciar_interfaz():
             import tempfile as _tf
             c_ = os.path.join(_tf.gettempdir(), "PdFOL_blancas")
             os.makedirs(c_, exist_ok=True)
-            arch = os.path.join(c_, f"blanca_{w_:.2f}x{h_:.2f}.pdf")
-            if not os.path.isfile(arch):
-                with fitz.open() as d2:
-                    d2.new_page(width=w_, height=h_)
-                    d2.save(arch)
+            # v5.6.3: un archivo propio por cada hoja (antes todas las del mismo tamano eran la misma: lo que se le
+            # ponia a una aparecia en las otras)
+            arch = os.path.join(c_, f"blanca_{os.getpid()}_{int(time.time() * 1000)}_{w_:.0f}x{h_:.0f}.pdf")
+            with fitz.open() as d2:
+                d2.new_page(width=w_, height=h_)
+                d2.save(arch)
         except Exception as e:
             v_estado.set(f"No se pudo agregar la hoja en blanco: {e}")
             return
@@ -13536,9 +13569,10 @@ def iniciar_interfaz():
                      "delante/detrás del texto, transparencia, quitar el fondo blanco.")
         return True
 
-    def opciones_imagen(it_, **cambios):
+    def opciones_imagen(it_, _sin_hist=False, **cambios):
         """v5.6.0: delante/detras del texto, transparencia y fondo blanco transparente de una imagen puesta."""
-        guardar_historia()
+        if not _sin_hist:
+            guardar_historia()
         it_.setdefault("base", it_["archivo"])
         it_.update(cambios)
         if "opac" in cambios or "sin_fondo" in cambios:
@@ -13562,6 +13596,32 @@ def iniciar_interfaz():
         visor_pedir_dibujo()
         v_estado.set(f"{n_resaltes()} cambio(s) sin guardar · Ctrl+Z deshace · Ctrl+S guarda en el PDF.")
 
+    def girar_imagen(it_, grados):
+        """v5.6.3: gira una imagen, firma o sello puesto 90 grados (queda centrado donde estaba)."""
+        try:
+            base_ = it_.get("base") or it_["archivo"]
+            img = Image.open(base_).convert("RGBA").rotate(grados, expand=True)
+            arch = os.path.join(carpeta_pegadas(), f"giro_{os.getpid()}_{int(time.time() * 1000)}.png")
+            img.save(arch)
+        except Exception as e:
+            v_estado.set(f"No se pudo girar la imagen: {e}")
+            return
+        r_ = fitz.Rect(it_["rect"])
+        c_ = (r_.tl + r_.br) / 2
+        nuevo_ = fitz.Rect(c_.x - r_.height / 2, c_.y - r_.width / 2, c_.x + r_.height / 2, c_.y + r_.width / 2)
+        try:  # que no se salga de la hoja
+            dm_ = vis["med"][it_["ruta"]][it_["pag"]]
+            dx_ = max(0.0, -nuevo_.x0) - max(0.0, nuevo_.x1 - dm_[0])
+            dy_ = max(0.0, -nuevo_.y0) - max(0.0, nuevo_.y1 - dm_[1])
+            nuevo_ = nuevo_ + (dx_, dy_, dx_, dy_)
+        except Exception:
+            pass
+        nuevo_ = tuple(nuevo_)
+        guardar_historia()
+        it_["rect"] = nuevo_
+        it_["base"] = arch
+        opciones_imagen(it_, opac=it_.get("opac", 100), sin_fondo=it_.get("sin_fondo", False), _sin_hist=True)
+
     def menu_opciones_imagen(m_, it_):
         detras_ = bool(it_.get("detras"))
         m_.add_command(label=("✓ " if not detras_ else "") + "Delante del texto",
@@ -13574,6 +13634,8 @@ def iniciar_interfaz():
             sub_.add_command(label=("✓ " if op_ == v_ else "") + (f"{v_}%" if v_ < 100 else "100% (sin transparencia)"),
                              command=lambda v__=v_: opciones_imagen(it_, opac=v__))
         m_.add_cascade(label=f"Transparencia ({100 - op_}%)" if op_ < 100 else "Transparencia", menu=sub_)
+        m_.add_command(label="Girar a la derecha ↻", command=lambda: girar_imagen(it_, -90))
+        m_.add_command(label="Girar a la izquierda ↺", command=lambda: girar_imagen(it_, 90))
         m_.add_command(label="Devolver el fondo blanco" if it_.get("sin_fondo") else "Quitar el fondo blanco",
                        command=lambda: opciones_imagen(it_, sin_fondo=not it_.get("sin_fondo")))
         m_.add_separator()
@@ -18679,6 +18741,24 @@ def iniciar_interfaz():
                 pass
         try:
             raiz.destroy()
+        except Exception:
+            pass
+        # v5.6.3: los procesos de ayuda (dibujar, miniaturas, buscar, OCR, organizar...) se terminan YA. Antes
+        # podian quedar vivos escondidos con el PDF abierto: no dejaba renombrar ni borrar el archivo.
+        try:
+            hijos_ = mp.active_children()
+            for p_ in hijos_:
+                try:
+                    p_.terminate()
+                except Exception:
+                    pass
+            for p_ in hijos_:
+                try:
+                    p_.join(0.5)
+                    if p_.is_alive():
+                        p_.kill()
+                except Exception:
+                    pass
         except Exception:
             pass
         try:
