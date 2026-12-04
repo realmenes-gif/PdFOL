@@ -1,3 +1,11 @@
+## PdFOL v5.6.4 · by Meneses999
+
+- Arreglado: después de **guardar en Organizar** las miniaturas se ven enseguida (sin quedar en colores).
+- **Actualizar** más seguro: la versión nueva se instala sola, reintenta archivos ocupados y avisa si algo falla.
+  (Si tu PdFOL no se actualizaba, instalá esta versión una vez con el instalador; las siguientes ya se actualizan bien.)
+
+**Descarga:** `PdFOL_v5.6.4_portable.zip` (sin instalar) o `PdFOL_v5.6.4_instalador.exe`.
+
 ## PdFOL v5.6.3 · by Meneses999
 
 - Las **miniaturas** muestran enseguida las imágenes pegadas, firmas y textos sin guardar.

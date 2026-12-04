@@ -363,12 +363,19 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.6.3"
-VERSION_INTERNA = "5.6.3"
+VERSION = "v5.6.4"
+VERSION_INTERNA = "5.6.4"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.6.4", [
+        "Arreglado: después de guardar en Organizar las páginas quedaban con los colores de los documentos hasta "
+        "tocarlas. Ahora se ven enseguida como quedaron.",
+        "Actualizar: la versión nueva se instala sola (sin el .cmd que en algunas PC con Windows 11 no copiaba nada y "
+        "volvía a abrir la versión vieja). Reintenta los archivos ocupados, avisa si algo falla y deja un registro "
+        "(PdFOL_actualizacion.log en la carpeta temporal).",
+    ]),
     ("v5.6.3", [
         "Las miniaturas muestran enseguida lo puesto sin guardar (imágenes pegadas, firmas, sellos, textos).",
         "Nuevo: girar imágenes, firmas y sellos puestos (clic derecho: girar a la derecha / izquierda).",
@@ -3657,44 +3664,116 @@ def descargar_actualizacion(info, carpeta, progreso=None, cancelar=None):
 
 
 def lanzar_actualizador(nuevo, carpeta_tmp):
-    """Escribe y arranca el pequeno actualizador: espera que PdFOL se cierre, reemplaza los archivos
-    (conserva PdFOL_perfiles.json) y vuelve a abrir PdFOL."""
+    """v5.6.4: la actualizacion la instala el PdFOL NUEVO (el que se bajo, desde la carpeta temporal): espera a que
+    este se cierre, reemplaza los archivos con reintentos, deja un registro y abre la version nueva. Antes lo hacia un
+    .cmd que en algunas PC con Windows 11 (usuario con tildes o ñ, archivos ocupados) no copiaba nada y volvia a
+    abrir la version vieja."""
     import subprocess
     app_dir = os.path.dirname(sys.executable)
-    pid = os.getpid()
-    bat = os.path.join(carpeta_tmp, "actualizar_PdFOL.cmd")
-    lineas = [
-        "@echo off",
-        "chcp 65001 >nul",
-        "title Actualizando PdFOL",
-        "set /a VUELTAS=0",
-        ":esperar",
-        f'tasklist /FI "PID eq {pid}" 2>nul | find "{pid}" >nul',
-        "if errorlevel 1 goto listo_para_copiar",
-        "set /a VUELTAS+=1",
-        "if %VUELTAS% GEQ 20 goto forzar",
-        "ping -n 2 127.0.0.1 >nul",
-        "goto esperar",
-        ":forzar",
-        f"taskkill /F /T /PID {pid} >nul 2>nul",
-        "ping -n 2 127.0.0.1 >nul",
-        ":listo_para_copiar",
-        'taskkill /F /IM PdFOL.exe >nul 2>nul',
-        "ping -n 2 127.0.0.1 >nul",
-        f'if exist "{app_dir}\\_internal" rmdir /s /q "{app_dir}\\_internal"',
-        f'robocopy "{nuevo}" "{app_dir}" /E /XF PdFOL_perfiles.json /R:3 /W:1 /NFL /NDL /NJH /NJS /NP >nul',
-        f'start "" "{os.path.join(app_dir, EXE_PORTABLE)}"',
-        f'rmdir /s /q "{os.path.join(carpeta_tmp, "nuevo")}"',
-        f'del /q "{os.path.join(carpeta_tmp, ZIP_PORTABLE)}"',
-        '(goto) 2>nul & del "%~f0"',
-    ]
-    with open(bat, "w", encoding="utf-8", newline="\r\n") as f:
-        f.write("\n".join(lineas) + "\n")
-    si = subprocess.STARTUPINFO()
-    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-    si.wShowWindow = 0  # SW_HIDE
-    subprocess.Popen(["cmd", "/c", bat], creationflags=0x08000000 | 0x00000200, startupinfo=si,
-                     close_fds=True)  # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP: no se ve ninguna ventana
+    exe_n = os.path.join(nuevo, EXE_PORTABLE)
+    subprocess.Popen([exe_n, "--pdfol-instalar", app_dir, str(os.getpid())], cwd=nuevo, close_fds=True,
+                     creationflags=0x00000008 | 0x00000200)  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+
+
+def instalar_actualizacion(app_dir, pid_viejo):
+    """v5.6.4: corre desde la carpeta de la version nueva. Copia todo a app_dir y abre PdFOL."""
+    import subprocess
+    import tempfile
+    try:
+        import pyi_splash
+        pyi_splash.close()
+    except Exception:
+        pass
+    origen = os.path.dirname(sys.executable)
+    log_ = os.path.join(tempfile.gettempdir(), "PdFOL_actualizacion.log")
+    lineas = []
+
+    def anotar(t):
+        lineas.append(time.strftime("%H:%M:%S ") + str(t))
+        try:
+            with open(log_, "w", encoding="utf-8") as f_:
+                f_.write("\n".join(lineas) + "\n")
+        except Exception:
+            pass
+    anotar(f"Actualizando a {VERSION}: {origen} -> {app_dir} (PdFOL viejo: {pid_viejo})")
+    try:  # 1) esperar que se cierre el PdFOL viejo (hasta 30 s)
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        h_ = k32.OpenProcess(0x00100000, False, int(pid_viejo))  # SYNCHRONIZE
+        if h_:
+            k32.WaitForSingleObject(h_, 30000)
+            k32.CloseHandle(h_)
+    except Exception as e:
+        anotar(f"esperar: {e}")
+    try:  # 2) cerrar cualquier PdFOL que haya quedado (menos este)
+        subprocess.run(["taskkill", "/F", "/T", "/IM", EXE_PORTABLE, "/FI", f"PID ne {os.getpid()}"],
+                       capture_output=True, timeout=20, creationflags=0x08000000)
+    except Exception as e:
+        anotar(f"taskkill: {e}")
+    time.sleep(1.0)
+    # 3) copiar con reintentos; si un archivo esta ocupado se le cambia el nombre (Windows lo permite) y se copia
+    errores = []
+    n_ok = 0
+    for raiz_, _dirs, archivos in os.walk(origen):
+        rel = os.path.relpath(raiz_, origen)
+        dest_dir = os.path.normpath(os.path.join(app_dir, rel))
+        os.makedirs(dest_dir, exist_ok=True)
+        for a_ in archivos:
+            if a_.lower() == "pdfol_perfiles.json":
+                continue
+            src_, dst_ = os.path.join(raiz_, a_), os.path.join(dest_dir, a_)
+            hecho = False
+            for intento in range(12):
+                try:
+                    shutil.copy2(src_, dst_)
+                    hecho = True
+                    break
+                except Exception as e:
+                    if intento == 2 and os.path.exists(dst_):
+                        try:
+                            os.replace(dst_, dst_ + f".viejo{int(time.time())}")
+                        except Exception:
+                            pass
+                    if intento == 11:
+                        errores.append(f"{os.path.join(rel, a_)}: {e}")
+                    time.sleep(0.5)
+            n_ok += hecho
+    anotar(f"Copiados {n_ok} archivos; con error: {len(errores)}")
+    for e_ in errores[:50]:
+        anotar("  " + e_)
+    exe_ = os.path.join(app_dir, EXE_PORTABLE)
+    if errores:
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(
+                None, f"No se pudieron reemplazar {len(errores)} archivo(s) de PdFOL (estaban ocupados).\n\n"
+                      f"Cerrá PdFOL y volvé a intentarlo, o instalá la versión nueva con el instalador.\n\n"
+                      f"Detalle: {log_}", "PdFOL · actualización", 0x30)
+        except Exception:
+            pass
+    try:  # 4) abrir la version (nueva) instalada
+        subprocess.Popen([exe_], cwd=app_dir, close_fds=True, creationflags=0x00000008 | 0x00000200)
+    except Exception as e:
+        anotar(f"abrir: {e}")
+    os._exit(0)
+
+
+def limpiar_restos_actualizacion():
+    """v5.6.4: borra lo que quedo de actualizaciones anteriores (carpetas temporales y archivos .viejo)."""
+    try:
+        import glob
+        import tempfile
+        for d_ in glob.glob(os.path.join(tempfile.gettempdir(), "PdFOL_actualizacion_*")):
+            if time.time() - os.path.getmtime(d_) > 600:
+                shutil.rmtree(d_, ignore_errors=True)
+        if getattr(sys, "frozen", False):
+            for f_ in glob.glob(os.path.join(os.path.dirname(sys.executable), "**", "*.viejo*"), recursive=True):
+                try:
+                    os.remove(f_)
+                except Exception:
+                    pass
+    except Exception:
+        pass
 
 
 def carpeta_escribible(carpeta):
@@ -14228,6 +14307,9 @@ def iniciar_interfaz():
         visor_pedir_dibujo()
         mini_pedir_dibujo()
         refrescar_boton_guardar()
+        if app["pagina"] == "organizar" and t_ is pest_activa():  # v5.6.4: Organizar se redibuja ya con lo guardado
+            for ms_ in (0, 400, 1200):  # (antes quedaba con los colores de antes hasta tocarlo)
+                raiz.after(ms_, lambda: (org_dibujar(), org_info()))
         for ms_ in (250, 700, 1300, 2100):
             raiz.after(ms_, lambda: volver_al_lugar(lugar_))
         v_estado.set(f"«{t_['nombre']}» guardado con {n_} páginas.")
@@ -19156,7 +19238,11 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     if "--pdfol-crear-splash" in args:  # v3.0: lo usa la compilacion (imagen de inicio del .exe)
         crear_imagen_inicio(args[args.index("--pdfol-crear-splash") + 1])
+    elif "--pdfol-instalar" in args:  # v5.6.4: el PdFOL nuevo se instala solo
+        k_ = args.index("--pdfol-instalar")
+        instalar_actualizacion(args[k_ + 1], args[k_ + 2])
     elif any(x.startswith("--") for x in args):
         modo_consola(args)
     else:
+        threading.Thread(target=limpiar_restos_actualizacion, daemon=True).start()
         iniciar_interfaz()
