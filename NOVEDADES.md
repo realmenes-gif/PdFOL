@@ -1,3 +1,10 @@
+## PdFOL v5.6.6 · by Meneses999
+
+- **Organizar más rápido:** miniaturas de a varias a la vez y primero lo que se ve.
+- Arreglado: al volver a una pestaña que estabas **organizando** (después de abrir un PDF desde afuera) sigue en Organizar.
+
+**Descarga:** `PdFOL_v5.6.6_portable.zip` (sin instalar) o `PdFOL_v5.6.6_instalador.exe`.
+
 ## PdFOL v5.6.5 · by Meneses999
 
 - **Organizar más rápido:** miniaturas al instante al bajar y al volver de otra pestaña (se preparan solas y se conservan).

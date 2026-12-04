@@ -363,12 +363,19 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.6.5"
-VERSION_INTERNA = "5.6.5"
+VERSION = "v5.6.6"
+VERSION_INTERNA = "5.6.6"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.6.6", [
+        "Organizar todavía más rápido: las miniaturas se hacen de a varias a la vez (usa más núcleos del "
+        "procesador), lo que se ve se termina antes de preparar el resto, y la pantalla ya no se redibuja por cada "
+        "miniatura que se prepara fuera de la vista.",
+        "Arreglado: si estabas organizando y abrías un PDF desde afuera (navegador, Explorador), al volver a la "
+        "pestaña anterior saltaba al visor. Ahora sigue en Organizar.",
+    ]),
     ("v5.6.5", [
         "Organizar más rápido: las miniaturas llegan todas juntas (antes de a 1 o 2 por vez), lo que se ve va "
         "primero, las demás páginas se preparan solas mientras mirás, y no se vuelven a hacer al cambiar de pestaña "
@@ -8102,8 +8109,24 @@ def iniciar_interfaz():
         return os.path.basename(org["origen"].get(r_, r_))
     org_cola = queue.Queue()
     # v4.0: las miniaturas las dibuja otro proceso (arranca la primera vez que se usa Organizar)
-    org_q_ent, org_q_sal = mp.Queue(), mp.Queue()
-    org_proc = {"p": None}
+    # v5.6.6: varios procesos a la vez (uno por nucleo libre, hasta 3): con planos pesados es varias veces mas rapido
+    ORG_N = max(1, min(3, (os.cpu_count() or 2) - 1))
+    org_q_sal = mp.Queue()
+    org_q_ents = [mp.Queue() for _ in range(ORG_N)]
+    org_q_ent = org_q_ents[0]
+    org_proc = {"p": None, "ps": [], "turno": 0}
+
+    def org_arrancar():
+        if org_proc["p"] is not None:
+            return
+        try:
+            for q_ in org_q_ents:
+                p_ = mp.Process(target=_proceso_miniaturas_org, args=(q_, org_q_sal), daemon=True)
+                p_.start()
+                org_proc["ps"].append(p_)
+            org_proc["p"] = org_proc["ps"][0]
+        except Exception:
+            org_proc["p"] = False if not org_proc["ps"] else org_proc["ps"][0]
 
     class _PedidosOrg:
         def put(self, msg):
@@ -8111,29 +8134,27 @@ def iniciar_interfaz():
                 org_pedidos_hilo.put(msg)
                 return
             if org_proc["p"] is None:
-                try:
-                    org_proc["p"] = mp.Process(target=_proceso_miniaturas_org, args=(org_q_ent, org_q_sal),
-                                               daemon=True)
-                    org_proc["p"].start()
-                except Exception:
-                    org_proc["p"] = False
+                org_arrancar()
             if org_proc["p"] is False:  # sin proceso: se dibuja aca (como antes)
                 org_pedidos_hilo.put(msg)
                 return
-            if msg[0] != "cerrar" and msg[0][0] != org_proc.get("gen"):
+            qs_ = [q_ for q_, p_ in zip(org_q_ents, org_proc["ps"])]
+            if msg[0] == "cerrar":
+                for q_ in qs_:
+                    q_.put(msg)
+                return
+            if msg[0][0] != org_proc.get("gen"):
                 org_proc["gen"] = msg[0][0]
-                org_q_ent.put(("gen", msg[0][0]))
-            org_q_ent.put(msg)
+                for q_ in qs_:
+                    q_.put(("gen", msg[0][0]))
+            org_proc["turno"] = (org_proc["turno"] + 1) % len(qs_)  # se reparten de a uno
+            qs_[org_proc["turno"]].put(msg)
     org_pedidos = _PedidosOrg()
 
     def org_preparar_proceso():
         """v5.6.5: el proceso de miniaturas de Organizar arranca de antemano (antes, la primera vez que se entraba)."""
-        if org_proc["p"] is None and not os.environ.get("PDFOL_AUTOPRUEBA"):
-            try:
-                org_proc["p"] = mp.Process(target=_proceso_miniaturas_org, args=(org_q_ent, org_q_sal), daemon=True)
-                org_proc["p"].start()
-            except Exception:
-                org_proc["p"] = False
+        if not os.environ.get("PDFOL_AUTOPRUEBA"):
+            org_arrancar()
     org_pedidos_hilo = queue.Queue()
     v_org_info = tk.StringVar(value="")
     v_org_tam = tk.StringVar(value="Medianas")
@@ -8958,6 +8979,8 @@ def iniciar_interfaz():
 
     def org_mini(fid, pag, rot, tam, precargar=False):
         k = org_clave(fid, pag, tam)  # v5.6.5: por archivo y version (ya no se tira todo al cambiar de pestana)
+        if not precargar:
+            org.setdefault("visibles", set()).add(k)
         img = org["cache"].get(k)
         if img is None:
             pre_ = org.setdefault("pend_pre", set())
@@ -8991,6 +9014,7 @@ def iniciar_interfaz():
         filas = (n + cols - 1) // cols
         cv.configure(scrollregion=(0, 0, cv.winfo_width(), max(filas * ch + 16, cv.winfo_height())))
         cv.delete("all")
+        org["visibles"] = set()
         previas, org["fotos"] = org["fotos"], {}
         if not n:
             cv.create_text(cv.winfo_width() // 2, 120, text="Abrí un PDF (o elegilo en Documento) para ver sus páginas.",
@@ -9038,7 +9062,9 @@ def iniciar_interfaz():
                 dibujar_marca(cv, x + cw - 16, y + 6, mc_, 0.9)
         # v5.6.5: precarga de las demas paginas (de las mas cercanas a las mas lejanas), para que al bajar ya esten
         i_c = (f0 * cols + min(n, f1 * cols)) // 2
-        for i in sorted(range(n), key=lambda q: abs(q - i_c))[:ORG_CACHE // 2]:
+        falta_ver = any(k_ not in org["cache"] for k_ in org.get("visibles", ()))
+        for i in ([] if falta_ver else sorted(range(n), key=lambda q: abs(q - i_c))[:ORG_CACHE // 2]):
+            # v5.6.6: la precarga empieza cuando ya esta todo lo que se ve (no le quita tiempo)
             fid, pag, rot = org["orden"][i]
             org_mini(fid, pag, rot, tam, precargar=True)
         # limitar memoria de miniaturas
@@ -9632,7 +9658,8 @@ def iniciar_interfaz():
                         if k not in org["cache"]:
                             org["lru"].append(k)
                         org["cache"][k] = v
-                        hubo = True
+                        if k in org.get("visibles", ()):  # v5.6.6: la precarga no redibuja la pantalla
+                            hubo = True
                 elif k == ("prog",):
                     barra.set(v[0] / max(1, v[1]))
                     v_detalle.set(f"{v[0]} de {v[1]} páginas")
@@ -10024,10 +10051,10 @@ def iniciar_interfaz():
                 vis["procs"].append(ocr_["p"])
             except Exception:
                 pass
-        if org_proc["p"]:
+        for q_, p_ in zip(org_q_ents, org_proc.get("ps") or []):
             try:
-                org_q_ent.put(None)
-                vis["procs"].append(org_proc["p"])
+                q_.put(None)
+                vis["procs"].append(p_)
             except Exception:
                 pass
         for pr in vis["procs"]:
@@ -16887,6 +16914,7 @@ def iniciar_interfaz():
     cont_pest = {"n": 0}
 
     def guardar_estado(t_):
+        t_["en_org"] = app["pagina"] == "organizar"  # v5.6.6: al volver a esta pestana, sigue en Organizar
         t_["app"] = {k_: app.get(k_) for k_ in APP_CLAVES}
         t_["info"] = (v_info_doc.get(), v_info_apl.get(), v_detalle.get(), barra.get(), v_estado.get())
         t_["org"] = {k_: org.get(k_) for k_ in ORG_CLAVES}
@@ -16959,7 +16987,6 @@ def iniciar_interfaz():
         t_ant = pest_activa()
         if t_ant:
             guardar_estado(t_ant)
-            t_ant["en_org"] = app["pagina"] == "organizar"  # v5.6.5
         vis["act"] = i
         t_ = pest[i]
         cargar_estado(t_)
