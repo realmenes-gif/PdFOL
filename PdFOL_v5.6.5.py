@@ -363,12 +363,19 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.6.4"
-VERSION_INTERNA = "5.6.4"
+VERSION = "v5.6.5"
+VERSION_INTERNA = "5.6.5"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.6.5", [
+        "Organizar más rápido: las miniaturas llegan todas juntas (antes de a 1 o 2 por vez), lo que se ve va "
+        "primero, las demás páginas se preparan solas mientras mirás, y no se vuelven a hacer al cambiar de pestaña "
+        "o de documento. El motor de miniaturas queda listo desde que abrís PdFOL.",
+        "Si estabas organizando un documento, abrís otro y volvés, sigue en Organizar (ya no salta al visor).",
+        "El visor también recibe las páginas y miniaturas más rápido.",
+    ]),
     ("v5.6.4", [
         "Arreglado: después de guardar en Organizar las páginas quedaban con los colores de los documentos hasta "
         "tocarlas. Ahora se ven enseguida como quedaron.",
@@ -3092,20 +3099,45 @@ def _proceso_miniaturas_org(entrada, salida):
     if sys.stderr is None:
         sys.stderr = open(os.devnull, "w")
     fitz.TOOLS.mupdf_display_errors(False)
+    import collections
     abiertos, orden_ = {}, []
     gen = None
+    alta, baja = collections.deque(), collections.deque()  # v5.6.5: lo que se ve primero; la precarga despues
+
+    def recibir(bloquear):
+        nonlocal gen
+        while True:
+            try:
+                msg = entrada.get() if bloquear else entrada.get_nowait()
+            except Exception:
+                return True
+            bloquear = False
+            if msg is None:
+                return False
+            if msg[0] == "gen":
+                gen = msg[1]
+                alta.clear()
+                baja.clear()
+                continue
+            if msg[0] == "cerrar":
+                d = abiertos.pop(msg[1], None)
+                if d is not None:
+                    orden_.remove(msg[1])
+                    d.close()
+                continue
+            if len(msg) > 4 and msg[4] == "pre":
+                baja.append(msg[:4])
+            else:
+                alta.appendleft(msg[:4])  # lo ultimo pedido (lo que se ve ahora) va primero
+
     while True:
-        msg = entrada.get()
-        if msg is None:
+        if not recibir(not alta and not baja):
             return
-        if msg[0] == "gen":
-            gen = msg[1]
-            continue
-        if msg[0] == "cerrar":
-            d = abiertos.pop(msg[1], None)
-            if d is not None:
-                orden_.remove(msg[1])
-                d.close()
+        if alta:
+            msg = alta.popleft()
+        elif baja:
+            msg = baja.popleft()
+        else:
             continue
         clave, ruta_f, pag, ancho = msg
         if gen is not None and clave[0] != gen:
@@ -4392,6 +4424,19 @@ def carpeta_firmas():
     d_ = os.path.join(_carpeta_config(), "PdFOL_firmas")
     os.makedirs(d_, exist_ok=True)
     return d_
+
+
+def sacar_de_cola(q, maximo, presupuesto=0.03):
+    """v5.6.5: saca de una cola entre procesos todo lo que llega en un momento (hasta 'maximo' o 'presupuesto' s).
+    Antes se sacaba solo lo que ya estaba: como el canal es chico, llegaban 1 o 2 miniaturas por vuelta."""
+    fin_ = time.perf_counter() + presupuesto
+    for n_ in range(maximo):
+        try:
+            yield q.get_nowait() if n_ == 0 else q.get(timeout=max(0.0005, min(0.004, fin_ - time.perf_counter())))
+        except Exception:
+            return
+        if time.perf_counter() > fin_:
+            return
 
 
 def es_hoja_blanca(ruta):
@@ -8080,6 +8125,15 @@ def iniciar_interfaz():
                 org_q_ent.put(("gen", msg[0][0]))
             org_q_ent.put(msg)
     org_pedidos = _PedidosOrg()
+
+    def org_preparar_proceso():
+        """v5.6.5: el proceso de miniaturas de Organizar arranca de antemano (antes, la primera vez que se entraba)."""
+        if org_proc["p"] is None and not os.environ.get("PDFOL_AUTOPRUEBA"):
+            try:
+                org_proc["p"] = mp.Process(target=_proceso_miniaturas_org, args=(org_q_ent, org_q_sal), daemon=True)
+                org_proc["p"].start()
+            except Exception:
+                org_proc["p"] = False
     org_pedidos_hilo = queue.Queue()
     v_org_info = tk.StringVar(value="")
     v_org_tam = tk.StringVar(value="Medianas")
@@ -8087,7 +8141,7 @@ def iniciar_interfaz():
     def org_hilo_miniaturas():
         abiertos = {}
         while True:
-            clave, ruta_f, pag, ancho = org_pedidos_hilo.get()
+            clave, ruta_f, pag, ancho = org_pedidos_hilo.get()[:4]
             if clave == "cerrar":  # v3.5: soltar el archivo (se va a reemplazar)
                 try:
                     abiertos.pop(ruta_f).close()
@@ -8237,7 +8291,6 @@ def iniciar_interfaz():
             org["fuentes"] = []
             org["gen"] += 1
             org["pend"].clear()
-            org["cache"].clear()
             org["lru"].clear()
             org_cargar([ruta_doc])
         else:
@@ -8899,13 +8952,24 @@ def iniciar_interfaz():
         tam, cw, ch, cols, mx = geo
         return mx + (i % cols) * cw, 8 + (i // cols) * ch
 
-    def org_mini(fid, pag, rot, tam):
-        k = (org["gen"], fid, pag, tam)
+    def org_clave(fid, pag, tam):
+        r_ = org["fuentes"][fid]
+        return ((r_, ver_arch(r_)), pag, tam)
+
+    def org_mini(fid, pag, rot, tam, precargar=False):
+        k = org_clave(fid, pag, tam)  # v5.6.5: por archivo y version (ya no se tira todo al cambiar de pestana)
         img = org["cache"].get(k)
         if img is None:
-            if k not in org["pend"]:
+            pre_ = org.setdefault("pend_pre", set())
+            if k not in org["pend"] or (not precargar and k in pre_):  # lo que se ve pasa adelante de la precarga
                 org["pend"].add(k)
-                org_pedidos.put((k, org["fuentes"][fid], pag, tam))
+                if precargar:
+                    pre_.add(k)
+                else:
+                    pre_.discard(k)
+                org_pedidos.put(((org["gen"],) + k, org["fuentes"][fid], pag, tam) + (("pre",) if precargar else ()))
+            return None
+        if precargar:
             return None
         if k in org["lru"]:
             org["lru"].remove(k)
@@ -8957,7 +9021,7 @@ def iniciar_interfaz():
                 cv.create_rectangle(cx - tam * 0.35, cy - tam * 0.48, cx + tam * 0.35, cy + tam * 0.48,
                                     outline=col("borde"), fill=col("campo"), tags=("celda", f"i{i}"))
             else:
-                kf = (org["gen"], fid, pag, tam, rot, V["girar_prev"].get())
+                kf = org_clave(fid, pag, tam) + (rot, V["girar_prev"].get())
                 ft = previas.get(kf) or org["fotos"].get(kf) or foto_tk(img)
                 org["fotos"][kf] = ft
                 cv.create_image(cx, cy, image=ft, tags=("celda", f"i{i}"))
@@ -8972,6 +9036,11 @@ def iniciar_interfaz():
             mc_ = marca_de(org["fuentes"][fid], pag) if fid < len(org["fuentes"]) else None
             if mc_:  # v5.0: pagina marcada
                 dibujar_marca(cv, x + cw - 16, y + 6, mc_, 0.9)
+        # v5.6.5: precarga de las demas paginas (de las mas cercanas a las mas lejanas), para que al bajar ya esten
+        i_c = (f0 * cols + min(n, f1 * cols)) // 2
+        for i in sorted(range(n), key=lambda q: abs(q - i_c))[:ORG_CACHE // 2]:
+            fid, pag, rot = org["orden"][i]
+            org_mini(fid, pag, rot, tam, precargar=True)
         # limitar memoria de miniaturas
         while len(org["lru"]) > ORG_CACHE:
             org["cache"].pop(org["lru"].pop(0), None)
@@ -9542,9 +9611,10 @@ def iniciar_interfaz():
 
     def org_recibir():
         hubo = False
+        n_rec = 0
         try:  # v4.0: lo que llega del proceso de miniaturas
-            for _ in range(60):
-                r_ = org_q_sal.get_nowait()
+            for r_ in sacar_de_cola(org_q_sal, 120, 0.04):
+                n_rec += 1
                 if len(r_) == 4:
                     org_cola.put((r_[0], Image.frombytes("RGB", (r_[1], r_[2]), r_[3])))
                 else:
@@ -9555,10 +9625,13 @@ def iniciar_interfaz():
             while True:
                 k, v = org_cola.get_nowait()
                 if len(k) == 4:  # miniatura
+                    k = k[1:]  # v5.6.5: (archivo y version, pagina, tamano)
                     org["pend"].discard(k)
-                    if v is not None and k[0] == org["gen"]:
+                    org.setdefault("pend_pre", set()).discard(k)
+                    if v is not None:
+                        if k not in org["cache"]:
+                            org["lru"].append(k)
                         org["cache"][k] = v
-                        org["lru"].append(k)
                         hubo = True
                 elif k == ("prog",):
                     barra.set(v[0] / max(1, v[1]))
@@ -9640,7 +9713,7 @@ def iniciar_interfaz():
             pass
         if hubo:
             org_dibujar()
-        raiz.after(150, org_recibir)
+        raiz.after(25 if n_rec else 150, org_recibir)  # v5.6.5: mientras llegan, se mira seguido
 
     def org_dialogo(rutas, con_posicion, al_aceptar):
         """Pregunta donde agregar (si con_posicion) y si aplanar y comprimir antes de editar."""
@@ -9792,7 +9865,6 @@ def iniciar_interfaz():
                 org["fuentes"] = []
                 org["gen"] += 1
                 org["pend"].clear()
-                org["cache"].clear()
                 org["lru"].clear()
                 org_cargar([pares[0][1]])
             else:
@@ -9839,10 +9911,8 @@ def iniciar_interfaz():
         org.update(fuentes=[], orden=[], sel=set(), ancla=None, pila=[], copiado=[], ruta=None, original=[],
                    origen={}, arrastre=None)
         org["gen"] += 1
-        org["pend"].clear()
-        org["cache"].clear()
-        org["lru"].clear()
-        org["fotos"].clear()
+        org["pend"].clear()  # v5.6.5: las miniaturas hechas se conservan
+        org.get("pend_pre", set()).clear()
         if org.get("tmp"):  # copias preparadas temporales
             shutil.rmtree(org["tmp"], ignore_errors=True)
             org["tmp"] = None
@@ -9905,6 +9975,7 @@ def iniciar_interfaz():
         else:
             v_estado.set("No hay cambios para guardar.")
     raiz.after(300, org_recibir)
+    raiz.after(5000, org_preparar_proceso)
 
     # ================================================== VISOR (pestanas + miniaturas + documento)
     # Las paginas, las miniaturas y la busqueda corren en PROCESOS aparte (PyMuPDF no suelta el GIL con
@@ -16742,8 +16813,7 @@ def iniciar_interfaz():
     def recibir_dibujos():
         hubo_p = hubo_m = hubo_b = False
         try:
-            for _ in range(16):
-                msg = q_sal.get_nowait()
+            for msg in sacar_de_cola(q_sal, 40, 0.02):  # v5.6.5
                 if msg[0] == "listo":
                     if not vis.get("render_listo"):
                         vis["render_listo"] = True
@@ -16828,10 +16898,8 @@ def iniciar_interfaz():
 
     def org_reiniciar_cache():
         org["gen"] += 1
-        org["pend"].clear()
-        org["cache"].clear()
-        org["lru"].clear()
-        org["fotos"].clear()
+        org["pend"].clear()  # v5.6.5: las miniaturas hechas se conservan
+        org.get("pend_pre", set()).clear()
         org["arrastre"] = None
 
     def estado_vacio():
@@ -16891,6 +16959,7 @@ def iniciar_interfaz():
         t_ant = pest_activa()
         if t_ant:
             guardar_estado(t_ant)
+            t_ant["en_org"] = app["pagina"] == "organizar"  # v5.6.5
         vis["act"] = i
         t_ = pest[i]
         cargar_estado(t_)
@@ -16915,7 +16984,14 @@ def iniciar_interfaz():
         refrescar()
         refrescar_boton_guardar()
         actualizar_ejemplo()
-        if mostrar_visor and app["pagina"] != "visor":
+        if mostrar_visor and t_.get("en_org") and not vis["comp"] and app["pagina"] in ("visor", "organizar"):
+            # v5.6.5: se estaba organizando este documento: se vuelve a Organizar (no al visor)
+            if app["pagina"] != "organizar":
+                mostrar_pagina("organizar")
+            else:
+                org_entrar()
+            raiz.after(120, lambda: cv.yview_moveto(t_.get("org_y", 0)))
+        elif mostrar_visor and app["pagina"] != "visor":
             mostrar_pagina("visor")
         elif app["pagina"] == "organizar":
             org_entrar()

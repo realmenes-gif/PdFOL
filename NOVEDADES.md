@@ -1,3 +1,11 @@
+## PdFOL v5.6.5 · by Meneses999
+
+- **Organizar más rápido:** miniaturas al instante al bajar y al volver de otra pestaña (se preparan solas y se conservan).
+- Si estabas **organizando** un documento y volvés desde otro, sigue en Organizar.
+- El visor también recibe páginas y miniaturas más rápido.
+
+**Descarga:** `PdFOL_v5.6.5_portable.zip` (sin instalar) o `PdFOL_v5.6.5_instalador.exe`.
+
 ## PdFOL v5.6.4 · by Meneses999
 
 - Arreglado: después de **guardar en Organizar** las miniaturas se ven enseguida (sin quedar en colores).
