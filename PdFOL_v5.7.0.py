@@ -363,12 +363,24 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.6.6"
-VERSION_INTERNA = "5.6.6"
+VERSION = "v5.7.0"
+VERSION_INTERNA = "5.7.0"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.7.0", [
+        "Miniaturas guardadas: cada página tiene una huella de su contenido; las miniaturas ya hechas quedan en el "
+        "disco y se reusan al volver a abrir, al cambiar de pestaña y después de guardar. Solo se dibujan de nuevo las "
+        "páginas que cambiaron (Organizar y la tira del visor).",
+        "Shift+flechas: en Organizar y en las miniaturas se van sumando páginas a lo elegido (también Inicio/Fin y "
+        "Shift+Inicio/Fin).",
+        "Shift+flechas en la hoja: elegir texto como en Word (letra; con Ctrl, palabra; arriba/abajo, renglón; "
+        "Inicio/Fin del renglón).",
+        "Imágenes, firmas y sellos puestos, como en Word: flecha circular arriba para girar (Shift: de 15 en 15 "
+        "grados), agrandar o achicar desde cualquiera de las 4 esquinas manteniendo la proporción (Shift: libre), "
+        "y el puntero cambia a flecha doble diagonal en las esquinas.",
+    ]),
     ("v5.6.6", [
         "Organizar todavía más rápido: las miniaturas se hacen de a varias a la vez (usa más núcleos del "
         "procesador), lo que se ve se termina antes de preparar el resto, y la pantalla ya no se redibuja por cada "
@@ -3156,12 +3168,99 @@ def _proceso_miniaturas_org(entrada, salida):
                 orden_.append(ruta_f)
                 while len(orden_) > 8:
                     abiertos.pop(orden_.pop(0)).close()
+            arch_ = None
+            try:  # v5.7.0: si esta pagina ya se dibujo alguna vez (igual), se usa esa
+                arch_ = os.path.join(carpeta_miniaturas(), f"o_{huella_pagina(d, pag)}_{int(ancho)}.png")
+                if os.path.isfile(arch_):
+                    with Image.open(arch_) as im_:
+                        im_ = im_.convert("RGB")
+                        salida.put((clave, im_.width, im_.height, im_.tobytes()))
+                    continue
+            except Exception:
+                pass
             pg = d[pag]
             z = ancho / max(pg.rect.width, pg.rect.height)
             pix = pg.get_pixmap(matrix=fitz.Matrix(z, z), alpha=False)
             salida.put((clave, pix.width, pix.height, pix.samples))
+            if arch_:
+                try:
+                    pix.save(arch_ + ".tmp", output="png")
+                    os.replace(arch_ + ".tmp", arch_)
+                except Exception:
+                    pass
         except Exception:
             salida.put((clave, None))
+
+
+_HUELLA_XREF = {}
+
+
+def carpeta_miniaturas():
+    """v5.7.0: donde se guardan las miniaturas ya hechas (sirven al volver a abrir y despues de guardar)."""
+    import tempfile
+    c_ = os.path.join(tempfile.gettempdir(), "PdFOL_miniaturas")
+    os.makedirs(c_, exist_ok=True)
+    return c_
+
+
+def huella_pagina(d, pag):
+    """v5.7.0: huella del contenido de una pagina (lo que se dibuja, sus imagenes, anotaciones y tamano). Si una
+    pagina no cambio, su huella es la misma aunque el archivo se haya guardado o sea otro: su miniatura ya hecha
+    sirve y no se vuelve a dibujar."""
+    import hashlib
+    import re as _re
+    sin_num = lambda t_: _re.sub(r"\d+ 0 R", "R", t_)  # al reordenar/guardar, las partes cambian de numero
+    pg = d[pag]
+    h_ = hashlib.sha1()
+    h_.update(os.path.normcase(os.path.abspath(d.name or "")).encode("utf-8", "replace"))  # nunca entre archivos
+    h_.update(repr((tuple(pg.rect), tuple(pg.mediabox), pg.rotation)).encode())
+    h_.update(pg.read_contents() or b"")
+    partes = []
+    for x_ in sorted({i_[0] for i_ in pg.get_images(full=True)} | {i_[0] for i_ in pg.get_xobjects()}):
+        k_ = (d.name, x_, d.xref_length())
+        dg = _HUELLA_XREF.get(k_)
+        if dg is None:
+            try:  # su descripcion (largo en bytes, medidas, compresion): leerla entera costaba como dibujarla
+                dg = sin_num(d.xref_object(x_, compressed=True))
+            except Exception:
+                dg = "?"
+            if len(_HUELLA_XREF) > 5000:
+                _HUELLA_XREF.clear()
+            _HUELLA_XREF[k_] = dg
+        partes.append(dg)
+    for dg in sorted(partes):
+        h_.update(dg.encode("utf-8", "replace"))
+    try:
+        for t_ in sorted(sin_num(d.xref_object(f_[0], compressed=True)) for f_ in pg.get_fonts(full=True) if f_[0] > 0):
+            h_.update(t_.encode("utf-8", "replace"))
+        for a_ in pg.annot_xrefs():
+            h_.update(sin_num(d.xref_object(a_[0], compressed=True)).encode("utf-8", "replace"))
+    except Exception:
+        pass
+    return h_.hexdigest()
+
+
+def podar_miniaturas(maximo_mb=300, queda_mb=200):
+    """v5.7.0: la carpeta de miniaturas no crece sin limite (se borran las mas viejas)."""
+    try:
+        c_ = carpeta_miniaturas()
+        fs_ = []
+        for e_ in os.scandir(c_):
+            if e_.is_file():
+                st_ = e_.stat()
+                fs_.append((st_.st_atime, st_.st_size, e_.path))
+        tot = sum(f_[1] for f_ in fs_)
+        if tot > maximo_mb * 1024 * 1024:
+            for _a, t_, r_ in sorted(fs_):
+                try:
+                    os.remove(r_)
+                    tot -= t_
+                except Exception:
+                    pass
+                if tot < queda_mb * 1024 * 1024:
+                    break
+    except Exception:
+        pass
 
 
 def _proceso_render(entrada, salida):
@@ -3239,8 +3338,30 @@ def _proceso_render(entrada, salida):
             continue
         try:
             d = _abrir_cache(docs, orden_docs, ruta)
+            arch_ = None
+            pr_ = d[pag].rect
+            if trozo is None and max(pr_.width, pr_.height) * z <= 320:  # v5.7.0: miniatura: del disco si ya esta
+                try:
+                    import hashlib
+                    extra_ = hashlib.sha1(repr((round(z, 5), rot, parar, folio)).encode()).hexdigest()[:12]
+                    arch_ = os.path.join(carpeta_miniaturas(), f"v_{huella_pagina(d, pag)}_{extra_}.png")
+                    if os.path.isfile(arch_):
+                        with Image.open(arch_) as im_:
+                            im_.load()
+                            img = im_.copy()
+                        salida.put((clave, img.width, img.height, img.tobytes()))
+                        recientes[clave] = time.time()
+                        continue
+                except Exception:
+                    arch_ = None
             img = dibujar_trozo(d[pag], lista_de(ruta, pag), z, rot, parar, folio, trozo)
             salida.put((clave, img.width, img.height, img.tobytes()))
+            if arch_:
+                try:
+                    img.save(arch_ + ".tmp", format="PNG", compress_level=1)
+                    os.replace(arch_ + ".tmp", arch_)
+                except Exception:
+                    pass
         except Exception:
             salida.put((clave, 0, 0, None))
         recientes[clave] = time.time()
@@ -4444,6 +4565,36 @@ def sacar_de_cola(q, maximo, presupuesto=0.03):
             return
         if time.perf_counter() > fin_:
             return
+
+
+def girar_punto(p_, c_, grados):
+    """v5.7.0: gira p alrededor de c (grados en sentido horario, como se ve en la hoja)."""
+    a_ = math.radians(grados)
+    dx_, dy_ = p_[0] - c_[0], p_[1] - c_[1]
+    return (c_[0] + dx_ * math.cos(a_) - dy_ * math.sin(a_), c_[1] + dx_ * math.sin(a_) + dy_ * math.cos(a_))
+
+
+def esquinas_item(it_):
+    """v5.7.0: las 4 esquinas (no, ne, se, so) de una imagen puesta, ya giradas."""
+    r_ = fitz.Rect(it_["rect"])
+    c_ = ((r_.x0 + r_.x1) / 2, (r_.y0 + r_.y1) / 2)
+    g_ = it_.get("giro") or 0
+    return [girar_punto(q_, c_, g_) for q_ in ((r_.x0, r_.y0), (r_.x1, r_.y0), (r_.x1, r_.y1), (r_.x0, r_.y1))]
+
+
+def caja_girada(it_):
+    """v5.7.0: el recuadro (derecho) que ocupa una imagen girada."""
+    if not it_.get("giro"):
+        return fitz.Rect(it_["rect"])
+    qs_ = esquinas_item(it_)
+    return fitz.Rect(min(q[0] for q in qs_), min(q[1] for q in qs_), max(q[0] for q in qs_), max(q[1] for q in qs_))
+
+
+def item_girado_contiene(it_, p_):
+    r_ = fitz.Rect(it_["rect"])
+    c_ = ((r_.x0 + r_.x1) / 2, (r_.y0 + r_.y1) / 2)
+    q_ = girar_punto(p_, c_, -(it_.get("giro") or 0))
+    return r_.contains(fitz.Point(q_))
 
 
 def es_hoja_blanca(ruta):
@@ -8098,7 +8249,7 @@ def iniciar_interfaz():
     # ================================================== PAGINA: ORGANIZAR
     # Miniaturas livianas: se dibujan solo las que se ven (y algunas mas), en un hilo aparte,
     # y se guardan como maximo ORG_CACHE en memoria. El PDF nuevo se arma copiando paginas.
-    ORG_CACHE = 400
+    ORG_CACHE = 600  # v5.7.0: (las demas quedan en el disco y vuelven al instante)
     TAMS_MINI = {"Chicas": 96, "Medianas": 132, "Grandes": 190}
     org = {"fuentes": [], "orden": [], "sel": set(), "ancla": None, "pila": [], "copiado": [],
            "ruta": None, "cache": {}, "lru": [], "fotos": {}, "pend": set(), "arrastre": None,
@@ -9204,6 +9355,7 @@ def iniciar_interfaz():
         else:
             org["ancla"] = i
         org["arrastre"] = {"x": ev.x, "y": ev.y, "i": i, "activo": False, "solo": not ctrl and not shift}
+        org["foco"] = i  # v5.7.0: desde aca siguen las flechas
         org_dibujar()
 
     def org_en_marco(x0, y0, x1, y1):
@@ -9283,6 +9435,33 @@ def iniciar_interfaz():
         cv.yview_scroll(d * 2, "units")
         org_dibujar()
 
+    def org_flecha(paso, shift_, desde=None):
+        """v5.7.0: mover la pagina elegida con las flechas; con Shift se van sumando (como en el Explorador).
+        Devuelve la pagina donde quedo el foco."""
+        n = len(org.get("orden") or [])
+        if not n:
+            return None
+        foco = org.get("foco")
+        if foco is None or foco >= n or (org["sel"] and foco not in org["sel"]):
+            foco = desde if desde is not None else ((max(org["sel"]) if paso > 0 else min(org["sel"]))
+                                                   if org["sel"] else 0)
+            if not org["sel"]:
+                paso = 0
+        if paso == "ini":
+            i = 0
+        elif paso == "fin":
+            i = n - 1
+        else:
+            i = max(0, min(n - 1, foco + paso))
+        if shift_:
+            a_ = org["ancla"] if org.get("ancla") is not None else foco
+            org["ancla"] = a_
+            org["sel"] = set(range(min(a_, i), max(a_, i) + 1))
+        else:
+            org["sel"], org["ancla"] = {i}, i
+        org["foco"] = i
+        return i
+
     def org_teclas(ev):
         ctrl = bool(ev.state & 0x4)
         k_ = ev.keysym.lower()
@@ -9307,14 +9486,13 @@ def iniciar_interfaz():
             org_copiar(cortar=True)
         elif ctrl and k_ == "v":
             org_pegar()
-        elif k_ in ("left", "right", "up", "down") and org["sel"]:
+        elif k_ in ("left", "right", "up", "down", "home", "end") and org.get("orden"):
             cols = org["geo"][3] if org["geo"] else 1
-            paso = {"left": -1, "right": 1, "up": -cols, "down": cols}[k_]
-            if ctrl:
+            paso = {"left": -1, "right": 1, "up": -cols, "down": cols, "home": "ini", "end": "fin"}[k_]
+            if ctrl and k_ not in ("home", "end") and org["sel"]:
                 org_paso(paso)
-            else:
-                i = max(0, min(len(org["orden"]) - 1, (max(org["sel"]) if paso > 0 else min(org["sel"])) + paso))
-                org["sel"], org["ancla"] = {i}, i
+            else:  # v5.7.0: Shift+flechas (e Inicio/Fin) van sumando paginas a lo elegido
+                i = org_flecha(paso, bool(ev.state & 0x1))
                 org_dibujar()
                 org_ver_indice(i)
         elif k_ in ("return", "space") and org["sel"]:
@@ -11227,14 +11405,13 @@ def iniciar_interfaz():
                     elif (e_ and e_[0] == ruta and e_[1] == pag and not ined_ and not e_[2].get("borrada")
                           and (app.get("panel") in ("firmar", "texto") or e_[2]["tipo"] == "firma")):
                         rr_ = fitz.Rect(e_[2]["rect"])
-                        qs_ = [q_ * M for q_ in (rr_.tl, rr_.tr, rr_.br, rr_.bl)]
-                        cv_.create_rectangle(x + min(q.x for q in qs_) - 2, y + min(q.y for q in qs_) - 2,
-                                             x + max(q.x for q in qs_) + 2, y + max(q.y for q in qs_) + 2,
-                                             outline=col("acento"), width=2, dash=(5, 3))
-                        if e_[2]["tipo"] == "firma":
-                            q_ = rr_.br * M
-                            cv_.create_oval(x + q_.x - 7, y + q_.y - 7, x + q_.x + 7, y + q_.y + 7,
-                                            fill=col("acento"), outline="#FFFFFF", width=2)
+                        if e_[2]["tipo"] == "firma":  # v5.7.0: como Word (esquinas y flecha para girar)
+                            dibujar_asas_firma(cv_, e_[2], M, x, y)
+                        else:
+                            qs_ = [q_ * M for q_ in (rr_.tl, rr_.tr, rr_.br, rr_.bl)]
+                            cv_.create_rectangle(x + min(q.x for q in qs_) - 2, y + min(q.y for q in qs_) - 2,
+                                                 x + max(q.x for q in qs_) + 2, y + max(q.y for q in qs_) + 2,
+                                                 outline=col("acento"), width=2, dash=(5, 3))
                 sel_ = vis.get("seleccion")
                 if sel_ and sel_["vista"] is self and sel_["base"][0] == i:
                     chars_ = caracteres_de(ruta, pag) or []
@@ -11458,6 +11635,24 @@ def iniciar_interfaz():
 
         def _mover_libre(self, ev):
             """Sin boton: la polilinea sigue al mouse; en modo Texto se lee el texto de la pagina de antemano."""
+            e_f = vis.get("edit_item")
+            if e_f and e_f[2]["tipo"] == "firma" and not e_f[2].get("borrada") and not vis["modo_res"]:
+                cx_, cy_ = self.cv.canvasx(ev.x), self.cv.canvasy(ev.y)  # v5.7.0: cursor de las asas
+                try:
+                    i_f = next(j_ for j_, pp_ in enumerate(self.lay["pags"]) if pp_[0] == e_f[0] and pp_[1] == e_f[1])
+                    b_f = self._punto_pagina(0, 0, i=i_f)
+                except Exception:
+                    b_f = None
+                if b_f:
+                    t_f = asa_en(e_f[2], b_f[3], b_f[4], b_f[5], cx_, cy_)
+                    if t_f != getattr(self, "_asa_cursor", None):
+                        self._asa_cursor = t_f
+                        cursor_asa(self.cv, e_f[2], b_f[3], t_f)
+                    if t_f:
+                        return
+            elif getattr(self, "_asa_cursor", None):
+                self._asa_cursor = None
+                cursor_asa(self.cv, None, None, None)
             if (app.get("panel") not in ("texto", "firmar") and not vis["modo_res"] and app["pagina"] == "visor"
                     and v_herr.get() == "Seleccionar" and not vis["comp"]):
                 if marcar_sello_sobre(self, ev):  # v4.4: firma o sello bajo el mouse
@@ -11769,6 +11964,11 @@ def iniciar_interfaz():
         def _teclas(self, ev):
             k_ = ev.keysym
             ctrl = bool(ev.state & 0x4)
+            sel_t = vis.get("seleccion")
+            if (ev.state & 0x1 and k_ in ("Left", "Right", "Up", "Down", "Home", "End") and sel_t
+                    and sel_t["vista"] is self and not vis.get("ined") and not vis.get("edit_item")):
+                extender_seleccion(sel_t, k_, ctrl)  # v5.7.0: Shift+flechas como en Word
+                return "break"
             if ctrl and k_ in ("plus", "equal", "KP_Add"):
                 self.zoom_paso(1)
             elif ctrl and k_ in ("minus", "KP_Subtract"):
@@ -12437,13 +12637,14 @@ def iniciar_interfaz():
             marcar_paginas(None, sorted(org["sel"]))
         elif ctrl and k_ in ("c", "x", "v"):
             teclas_paginas(k_)
-        elif k_ in ("up", "down", "prior", "next"):
-            base = (max(org["sel"]) if k_ in ("down", "next") else min(org["sel"])) if org["sel"] else vista_activa().pag
-            i = max(0, min(n - 1, base + (1 if k_ in ("down", "next") else -1)))
-            if ctrl and k_ in ("up", "down"):
+        elif k_ in ("up", "down", "prior", "next", "left", "right", "home", "end"):
+            if ctrl and k_ in ("up", "down") and org["sel"]:
                 org_paso(-1 if k_ == "up" else 1)
-            else:
-                org["sel"], org["ancla"] = {i}, i
+                i = max(org["sel"]) if k_ == "down" else min(org["sel"])
+            else:  # v5.7.0: Shift+flechas (e Inicio/Fin) van sumando paginas a lo elegido
+                paso = {"up": -1, "left": -1, "prior": -1, "down": 1, "right": 1, "next": 1,
+                        "home": "ini", "end": "fin"}[k_]
+                i = org_flecha(paso, bool(ev.state & 0x1), desde=vista_activa().pag)
                 vista_activa().ir(i)
             mini_ver(i, solo_si_fuera=True)
             mini_dibujar()
@@ -13271,6 +13472,49 @@ def iniciar_interfaz():
                     break
         return mejor
 
+    def extender_seleccion(sel_, k_, ctrl_):
+        """v5.7.0: Shift+flechas agranda o achica lo elegido del texto, como en Word: letra (Ctrl: palabra),
+        renglon de arriba o de abajo, Inicio/Fin del renglon."""
+        b0 = sel_["base"]
+        chars = caracteres_de(b0[1], b0[2]) or []
+        if not chars:
+            return
+        n_ = len(chars)
+        b_ = max(0, min(n_ - 1, sel_["b"]))
+        lid = chars[b_][4]
+        if k_ in ("Left", "Right"):
+            d_ = -1 if k_ == "Left" else 1
+            b_ = max(0, min(n_ - 1, b_ + d_))
+            if ctrl_:  # hasta el borde de la palabra
+                while 0 < b_ < n_ - 1 and not chars[b_][5].isspace() and not chars[b_ + d_][5].isspace() \
+                        and chars[b_ + d_][4] == chars[b_][4]:
+                    b_ += d_
+        elif k_ in ("Home", "End"):
+            while 0 < b_ and k_ == "Home" and chars[b_ - 1][4] == lid:
+                b_ -= 1
+            while b_ < n_ - 1 and k_ == "End" and chars[b_ + 1][4] == lid:
+                b_ += 1
+        else:  # renglon de arriba / de abajo: la letra mas cerca en x
+            xc = (chars[b_][0] + chars[b_][2]) / 2
+            d_ = -1 if k_ == "Up" else 1
+            j_ = b_
+            while 0 <= j_ + d_ < n_ and chars[j_ + d_][4] == lid:
+                j_ += d_
+            j_ += d_
+            if not 0 <= j_ < n_:
+                return
+            otro = chars[j_][4]
+            cands = [q for q in range(max(0, j_ - 400), min(n_, j_ + 400)) if chars[q][4] == otro]
+            b_ = min(cands, key=lambda q: abs((chars[q][0] + chars[q][2]) / 2 - xc))
+        sel_["b"] = b_
+        visor_pedir_dibujo()
+        try:
+            n_sel = abs(sel_["b"] - sel_["a"]) + 1
+            v_estado.set(f"{n_sel} letra(s) elegida(s) · Shift+flechas: más o menos (Ctrl: de a palabra) · "
+                         "Ctrl+C copia.")
+        except Exception:
+            pass
+
     def rects_seleccion(chars, a_, b_):
         """Un rectangulo por renglon con las letras de a_ a b_ (inclusive)."""
         res, act_, lin = [], None, None
@@ -13337,6 +13581,8 @@ def iniciar_interfaz():
         if item["tipo"] == "giro":
             return False
         p_ = fitz.Point(p_)
+        if item["tipo"] == "firma" and item.get("giro"):  # v5.7.0
+            return item_girado_contiene(item, p_)
         if item["tipo"] in ("firma", "texto_n", "reemplazo"):
             return fitz.Rect(caja_texto(item)).contains(p_)
         if item["tipo"] in ("texto", "rect"):
@@ -13621,6 +13867,140 @@ def iniciar_interfaz():
             lienzo = lienzo.rotate(-ang, expand=True)
         return int(bx), int(by), lienzo
 
+    ESQ_OPUESTA = {"no": "se", "ne": "so", "se": "no", "so": "ne"}
+    ESQ_INDICE = {"no": 0, "ne": 1, "se": 2, "so": 3}
+
+    def asas_firma(it_, M):
+        """v5.7.0: donde estan (en la hoja dibujada) las 4 esquinas y la flecha para girar de una imagen elegida."""
+        z_ = math.hypot(M.a, M.b) or 1.0
+        qs_ = esquinas_item(it_)
+        r_ = fitz.Rect(it_["rect"])
+        c_ = ((r_.x0 + r_.x1) / 2, (r_.y0 + r_.y1) / 2)
+        arriba = ((qs_[0][0] + qs_[1][0]) / 2, (qs_[0][1] + qs_[1][1]) / 2)
+        ux_, uy_ = arriba[0] - c_[0], arriba[1] - c_[1]
+        n_ = math.hypot(ux_, uy_) or 1.0
+        gira = (arriba[0] + ux_ / n_ * 26 / z_, arriba[1] + uy_ / n_ * 26 / z_)
+        pt_ = lambda q_: fitz.Point(q_) * M
+        res = {k_: pt_(q_) for k_, q_ in zip(("no", "ne", "se", "so"), qs_)}
+        res["arriba"], res["girar"], res["centro"] = pt_(arriba), pt_(gira), pt_(c_)
+        return res
+
+    def asa_en(it_, M, ox_, oy_, cx_, cy_):
+        """v5.7.0: que asa de la imagen elegida esta bajo el mouse: 'girar', 'no'/'ne'/'se'/'so', 'dentro' o None."""
+        a_ = asas_firma(it_, M)
+        if math.hypot(a_["girar"].x + ox_ - cx_, a_["girar"].y + oy_ - cy_) <= 11:
+            return "girar"
+        for k_ in ("no", "ne", "se", "so"):
+            if math.hypot(a_[k_].x + ox_ - cx_, a_[k_].y + oy_ - cy_) <= 10:
+                return k_
+        poli = [(a_[k_].x + ox_, a_[k_].y + oy_) for k_ in ("no", "ne", "se", "so")]
+        dentro_ = False
+        for i_ in range(4):  # punto dentro del cuadrilatero
+            (x1_, y1_), (x2_, y2_) = poli[i_], poli[(i_ + 1) % 4]
+            if (y1_ > cy_) != (y2_ > cy_) and cx_ < (x2_ - x1_) * (cy_ - y1_) / ((y2_ - y1_) or 1e-9) + x1_:
+                dentro_ = not dentro_
+        return "dentro" if dentro_ else None
+
+    def cursor_asa(cv_, it_, M, asa_):
+        """v5.7.0: flecha doble diagonal en las esquinas (segun hacia donde quede la esquina), giro y mover."""
+        if asa_ in ("no", "ne", "se", "so"):
+            # como Word: la esquina es siempre diagonal (45 grados), girada con la imagen y la hoja
+            giro_h = math.degrees(math.atan2(M.b, M.a)) if M is not None else 0
+            d_ = ({"se": 45, "no": 45, "ne": 135, "so": 135}[asa_] + (it_.get("giro") or 0) + giro_h) % 180
+            nombres = ("size_nw_se",) if (d_ < 90) else ("size_ne_sw",)
+            if 67.5 <= d_ < 112.5:
+                nombres = ("sb_v_double_arrow",)
+            elif d_ < 22.5 or d_ >= 157.5:
+                nombres = ("sb_h_double_arrow",)
+            nombres += ("sizing",)
+        elif asa_ == "girar":
+            nombres = ("exchange",)
+        elif asa_ == "dentro":
+            nombres = ("fleur",)
+        else:
+            nombres = (cursor_herramienta(),)
+        for n_ in nombres:
+            try:
+                cv_.configure(cursor=n_)
+                return
+            except Exception:
+                continue
+
+    def dibujar_asas_firma(cv_, it_, M, ox_, oy_):
+        """v5.7.0: marco como Word: recuadro (girado), 4 esquinas y la flecha circular arriba para girar."""
+        a_ = asas_firma(it_, M)
+        ac_ = col("acento")
+        poli = [v_ for k_ in ("no", "ne", "se", "so") for v_ in (a_[k_].x + ox_, a_[k_].y + oy_)]
+        cv_.create_polygon(*poli, outline=ac_, fill="", width=1.5, dash=(5, 3))
+        cv_.create_line(a_["arriba"].x + ox_, a_["arriba"].y + oy_, a_["girar"].x + ox_, a_["girar"].y + oy_,
+                        fill=ac_, width=1.5)
+        gx_, gy_ = a_["girar"].x + ox_, a_["girar"].y + oy_
+        cv_.create_oval(gx_ - 10, gy_ - 10, gx_ + 10, gy_ + 10, fill="#FFFFFF", outline=ac_, width=1.5)
+        cv_.create_arc(gx_ - 5.5, gy_ - 5.5, gx_ + 5.5, gy_ + 5.5, start=60, extent=280, style="arc", outline=ac_,
+                       width=2)
+        cv_.create_polygon(gx_ + 2.2, gy_ - 7.6, gx_ + 6.6, gy_ - 4.2, gx_ + 1.4, gy_ - 2.4, fill=ac_, outline=ac_)
+        for k_ in ("no", "ne", "se", "so"):
+            q_ = a_[k_]
+            cv_.create_oval(q_.x + ox_ - 5.5, q_.y + oy_ - 5.5, q_.x + ox_ + 5.5, q_.y + oy_ + 5.5,
+                            fill="#FFFFFF", outline=ac_, width=1.5)
+
+    def asa_press(vista, it_, base, cx_, cy_, p_):
+        """v5.7.0: clic en una esquina (cambiar tamano) o en la flecha (girar) de la imagen elegida."""
+        _i, ruta, pag, M, x, y = base
+        t_ = asa_en(it_, M, x, y, cx_, cy_)
+        if t_ in ("no", "ne", "se", "so"):
+            vista._ed = {"it": it_, "base": base, "p0": p_, "r0": tuple(it_["rect"]), "modo": "tam4", "esq": t_,
+                         "g0": it_.get("giro") or 0}
+            return True
+        if t_ == "girar":
+            r_ = fitz.Rect(it_["rect"])
+            c_ = ((r_.x0 + r_.x1) / 2, (r_.y0 + r_.y1) / 2)
+            vista._ed = {"it": it_, "base": base, "p0": p_, "r0": tuple(it_["rect"]), "modo": "girar",
+                         "g0": it_.get("giro") or 0, "a0": math.degrees(math.atan2(p_[1] - c_[1], p_[0] - c_[0]))}
+            return True
+        return False
+
+    def asa_arrastre(vista, ed, p_, shift_):
+        """v5.7.0: mientras se arrastra una esquina (misma proporcion; con Shift, libre) o la flecha de girar
+        (con Shift, de 15 en 15 grados)."""
+        it_ = ed["it"]
+        x0, y0, x1, y1 = ed["r0"]
+        c0 = ((x0 + x1) / 2, (y0 + y1) / 2)
+        if ed["modo"] == "girar":
+            a_ = math.degrees(math.atan2(p_[1] - c0[1], p_[0] - c0[0]))
+            g_ = ed["g0"] + (a_ - ed["a0"])
+            if shift_:
+                g_ = round(g_ / 15.0) * 15.0
+            g_ = ((g_ + 180) % 360) - 180
+            if abs(g_) < 1.5 and not shift_:  # se pega a derecho
+                g_ = 0.0
+            it_["giro"] = round(g_, 2)
+        else:
+            g_ = ed["g0"]
+            esq = ed["esq"]
+            qs_ = esquinas_item({"rect": ed["r0"], "giro": g_})
+            ancla = qs_[ESQ_INDICE[ESQ_OPUESTA[esq]]]
+            ux_, uy_ = math.cos(math.radians(g_)), math.sin(math.radians(g_))
+            vx_, vy_ = -uy_, ux_
+            dx_, dy_ = p_[0] - ancla[0], p_[1] - ancla[1]
+            sx_ = 1 if esq in ("ne", "se") else -1
+            sy_ = 1 if esq in ("se", "so") else -1
+            lx_, ly_ = (dx_ * ux_ + dy_ * uy_) * sx_, (dx_ * vx_ + dy_ * vy_) * sy_
+            w0, h0 = max(0.01, x1 - x0), max(0.01, y1 - y0)
+            if shift_:  # libre
+                nw_, nh_ = max(6.0, lx_), max(6.0, ly_)
+            else:  # misma proporcion (como Word)
+                k_ = max(6.0 / min(w0, h0), (lx_ * w0 + ly_ * h0) / (w0 * w0 + h0 * h0))
+                nw_, nh_ = w0 * k_, h0 * k_
+            cx2 = ancla[0] + ux_ * sx_ * nw_ / 2 + vx_ * sy_ * nh_ / 2
+            cy2 = ancla[1] + uy_ * sx_ * nw_ / 2 + vy_ * sy_ * nh_ / 2
+            it_["rect"] = (cx2 - nw_ / 2, cy2 - nh_ / 2, cx2 + nw_ / 2, cy2 + nh_ / 2)
+        if not ed.get("hist"):
+            ed["hist"] = True
+            guardar_historia()
+        tocar(it_)
+        vista.dibujar()
+
     def objeto_press(vista, ev, base):
         """Clic en Seleccionar sobre una imagen ya movida (o su tirador): se elige y se arrastra."""
         _i, ruta, pag, M, x, y = base
@@ -13628,9 +14008,7 @@ def iniciar_interfaz():
         p_ = vista._pt(ev, base)
         e_ = vis.get("edit_item")
         if e_ and e_[0] == ruta and e_[1] == pag and e_[2]["tipo"] == "firma" and not e_[2].get("borrada"):
-            q_ = fitz.Point(e_[2]["rect"][2], e_[2]["rect"][3]) * M
-            if abs(q_.x + x - cx_) < 11 and abs(q_.y + y - cy_) < 11:
-                vista._ed = {"it": e_[2], "base": base, "p0": p_, "r0": tuple(e_[2]["rect"]), "modo": "tam"}
+            if asa_press(vista, e_[2], base, cx_, cy_, p_):  # v5.7.0: esquinas y girar (como Word)
                 return True
         sel_ = [s_ for s_ in vis.get("img_sel") or [] if not s_.get("sello") and s_["ruta"] == ruta and s_["pag"] == pag]
         if len(sel_) == 1:  # la imagen elegida (todavia sin mover): su tirador cambia el tamano
@@ -13640,12 +14018,12 @@ def iniciar_interfaz():
                              "modo": "tam"}
                 return True
         for it_ in reversed(vis["res"].get(ruta, {}).get(pag, [])):
-            if it_["tipo"] == "firma" and not it_.get("borrada") and fitz.Rect(it_["rect"]).contains(fitz.Point(p_)):
+            if it_["tipo"] == "firma" and not it_.get("borrada") and item_girado_contiene(it_, p_):
                 vis["edit_item"] = (ruta, pag, it_)
                 vis["img_sel"], vis["seleccion"] = [], None
                 vista._ed = {"it": it_, "base": base, "p0": p_, "r0": tuple(it_["rect"]), "modo": "mover"}
-                v_estado.set("Imagen elegida · arrastrala para moverla · el punto de la esquina la agranda o achica "
-                             "· Supr la borra.")
+                v_estado.set("Imagen elegida · arrastrala para moverla · las esquinas la agrandan o achican (Shift: "
+                             "sin mantener la proporción) · la flecha de arriba la gira (Shift: de 15°) · Supr la borra.")
                 visor_pedir_dibujo()
                 return True
         if e_ and e_[2]["tipo"] == "firma":  # clic afuera: se suelta
@@ -16265,10 +16643,8 @@ def iniciar_interfaz():
         _i, ruta, pag, M, x, y = base
         p_ = vista._pt(ev, base)
         e_ = vis.get("edit_item")
-        if e_ and e_[0] == ruta and e_[1] == pag and e_[2]["tipo"] == "firma":  # tirador de la esquina
-            q_ = fitz.Point(e_[2]["rect"][2], e_[2]["rect"][3]) * M
-            if abs(q_.x + x - cx_) < 11 and abs(q_.y + y - cy_) < 11:
-                vista._ed = {"it": e_[2], "base": base, "p0": p_, "r0": tuple(e_[2]["rect"]), "modo": "tam"}
+        if e_ and e_[0] == ruta and e_[1] == pag and e_[2]["tipo"] == "firma":  # v5.7.0: esquinas y girar
+            if asa_press(vista, e_[2], base, cx_, cy_, p_):
                 return True
         if e_ and e_[0] == ruta and e_[1] == pag and e_[2]["tipo"] in ("texto_n", "reemplazo"):
             it_ = e_[2]  # v4.1: el texto elegido: costados = ancho, borde = mover, adentro = escribir
@@ -16526,6 +16902,9 @@ def iniciar_interfaz():
             if ed["modo"] == "mover":
                 guias_mover(vista, ed)
             return
+        if ed["modo"] in ("tam4", "girar"):  # v5.7.0
+            asa_arrastre(vista, ed, p_, bool(ev.state & 0x1))
+            return
         x0, y0, x1, y1 = ed["r0"]
         if ed["modo"] == "tam":  # misma proporcion
             ancho = max(8.0, (x1 - x0) + dx)
@@ -16757,6 +17136,15 @@ def iniciar_interfaz():
                 except Exception:
                     cache_firma[k_] = Image.new("RGBA", (10, 10), (0, 0, 0, 0))
             img = cache_firma[k_].resize((w_, h_), Image.LANCZOS)
+            if item.get("giro"):  # v5.7.0: girada (como en Word): centrada donde estaba
+                img = img.rotate(-item["giro"], expand=True, resample=Image.BICUBIC)
+                cg_ = caja_girada(item)
+                if item.get("detras"):
+                    img = imagen_detras(dict(item, rect=tuple(cg_)), img, z) or img
+                if ang:
+                    img = img.rotate(-ang, expand=True)
+                c_ = fitz.Point((r_.x0 + r_.x1) / 2, (r_.y0 + r_.y1) / 2) * M
+                return int(round(c_.x - img.width / 2)), int(round(c_.y - img.height / 2)), img
             if item.get("detras"):  # v5.6.0: de fondo: el texto de la hoja se ve por encima
                 img = imagen_detras(item, img, z) or img
         else:
@@ -16810,6 +17198,18 @@ def iniciar_interfaz():
                 dibujar_texto(pg, it_, lambda q_: fitz.Point(q_) * dm, pg.rotation)
         for it_ in items_:
             if it_["tipo"] == "firma" and not it_.get("borrada"):
+                if it_.get("giro"):  # v5.7.0: girada: se pone la imagen ya girada en su recuadro
+                    try:
+                        import tempfile as _tf
+                        im_g = Image.open(it_["archivo"]).convert("RGBA").rotate(-it_["giro"], expand=True,
+                                                                                  resample=Image.BICUBIC)
+                        tmp_g = os.path.join(_tf.gettempdir(), f"pdfol_giro_{os.getpid()}_{id(it_)}.png")
+                        im_g.save(tmp_g)
+                        pg.insert_image(caja_girada(it_) * dm, filename=tmp_g, rotate=pg.rotation,
+                                        overlay=not it_.get("detras"))
+                        continue
+                    except Exception:
+                        pass
                 pg.insert_image(fitz.Rect(it_["rect"]) * dm, filename=it_["archivo"], rotate=pg.rotation,
                                 overlay=not it_.get("detras"))  # v5.6.0: «Detrás del texto» = de fondo
             elif it_["tipo"] == "texto_n":
@@ -19348,4 +19748,5 @@ if __name__ == "__main__":
         modo_consola(args)
     else:
         threading.Thread(target=limpiar_restos_actualizacion, daemon=True).start()
+        threading.Thread(target=podar_miniaturas, daemon=True).start()
         iniciar_interfaz()

@@ -1,3 +1,12 @@
+## PdFOL v5.7.0 · by Meneses999
+
+- **Miniaturas guardadas:** se reusan al volver a abrir y al guardar; solo se rehacen las páginas que cambiaron.
+- **Shift+flechas** en Organizar y miniaturas (también Inicio/Fin) para elegir varias páginas.
+- **Shift+flechas en la hoja** para elegir texto como en Word (Ctrl: de a palabra).
+- **Imágenes como en Word:** flecha para girar, las 4 esquinas para cambiar el tamaño (sin deformar; Shift: libre) y puntero de flecha doble.
+
+**Descarga:** `PdFOL_v5.7.0_portable.zip` (sin instalar) o `PdFOL_v5.7.0_instalador.exe`.
+
 ## PdFOL v5.6.6 · by Meneses999
 
 - **Organizar más rápido:** miniaturas de a varias a la vez y primero lo que se ve.
