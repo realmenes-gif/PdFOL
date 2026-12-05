@@ -363,12 +363,17 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.7.0"
-VERSION_INTERNA = "5.7.0"
+VERSION = "v5.7.1"
+VERSION_INTERNA = "5.7.1"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.7.1", [
+        "Nuevo: abrir una pestaña en otra ventana de PdFOL (para ver dos documentos en dos pantallas): clic derecho "
+        "en la pestaña → «Abrir en otra ventana», o arrastrar la pestaña fuera de la ventana (se abre en la pantalla "
+        "donde la soltás, en la misma página). Abrir archivos sigue siendo en la misma ventana.",
+    ]),
     ("v5.7.0", [
         "Miniaturas guardadas: cada página tiene una huella de su contenido; las miniaturas ya hechas quedan en el "
         "disco y se reusan al volver a abrir, al cambiar de pestaña y después de guardar. Solo se dibujan de nuevo las "
@@ -3947,6 +3952,15 @@ def carpeta_escribible(carpeta):
         return False
 
 
+def arg_valor(nombre, defecto=None):
+    """v5.7.1: valor de un argumento '--nombre valor' (los usa «Abrir en otra ventana»)."""
+    a_ = sys.argv[1:]
+    try:
+        return a_[a_.index(nombre) + 1]
+    except Exception:
+        return defecto
+
+
 def instancia_unica(rutas):
     """Si PdFOL ya esta abierto le pasa los PDF (se abren como pestanas) y devuelve None.
     Si no, devuelve un socket que escucha los de las proximas veces (o False si no se pudo).
@@ -6616,7 +6630,8 @@ def iniciar_interfaz():
     ctk.CTkToplevel.__init__ = _tl_init
 
     pdfs_arg = [a_ for a_ in sys.argv[1:] if os.path.isfile(a_) and a_.lower().endswith(".pdf")]
-    instancia = instancia_unica(pdfs_arg) if not os.environ.get("PDFOL_PRUEBA") else False
+    VENTANA_EXTRA = "--pdfol-ventana" in sys.argv  # v5.7.1: ventana aparte (no recibe los PDF del Explorador)
+    instancia = instancia_unica(pdfs_arg) if not os.environ.get("PDFOL_PRUEBA") and not VENTANA_EXTRA else False
     if instancia is None:  # PdFOL ya estaba abierto: los PDF se abrieron alli como pestanas
         cerrar_pantalla_de_inicio()
         return
@@ -10445,7 +10460,7 @@ def iniciar_interfaz():
 
     def preguntar_ultima_pag(t_, intento=0):
         """v5.5.4: si la ultima vez quedo en otra pagina, pregunta si se abre ahi."""
-        if t_ not in pest or os.environ.get("PDFOL_AUTOPRUEBA"):
+        if t_ not in pest or os.environ.get("PDFOL_AUTOPRUEBA") or app.get("sin_preg_ult"):
             return
         u_ = (almacen.datos.get("ult_pag") or {}).get(os.path.normcase(t_["ruta"]))
         if not u_ or u_[0] <= 0:
@@ -17670,7 +17685,9 @@ def iniciar_interfaz():
                 vis["pest_w"][str(w_)] = i
                 w_.bind("<ButtonPress-1>", lambda e, i_=i: vis.update(arr_pest=(i_, e.x_root, e.y_root)))
                 w_.bind("<ButtonRelease-1>", soltar_pestana)
+                w_.bind("<B1-Motion>", arrastrando_pestana, add="+")
                 w_.bind("<Button-2>", lambda e, i_=i: cerrar_pestana(i_))  # clic con la rueda cierra
+                w_.bind("<Button-3>", lambda e, i_=i: menu_pestana(e, i_))  # v5.7.1
             for w_ in (l_._label, getattr(f_, "_canvas", None)):
                 if w_ is not None:
                     vis["pest_w"][str(w_)] = i
@@ -17689,12 +17706,67 @@ def iniciar_interfaz():
 
     barra_pest.bind("<Configure>", _barra_vis_cambio, add="+")  # v4.8: las pestanas viven bajo la cinta
 
+    def fuera_de_la_ventana(xr_, yr_, margen=30):
+        x0_, y0_ = raiz.winfo_rootx(), raiz.winfo_rooty()
+        return not (x0_ - margen <= xr_ <= x0_ + raiz.winfo_width() + margen
+                    and y0_ - margen <= yr_ <= y0_ + raiz.winfo_height() + margen)
+
+    def abrir_en_otra_ventana(i, pos=None):
+        """v5.7.1: pasa la pestana a una ventana de PdFOL aparte (para verla en otra pantalla). Abre en la misma
+        pagina y, si se arrastro, en la pantalla donde se solto."""
+        import subprocess
+        if not 0 <= i < len(pest):
+            return
+        t_ = pest[i]
+        if n_resaltes(rutas_de(t_)) or tiene_organizado(t_):
+            messagebox.showinfo(NOMBRE, "Esta pestaña tiene cambios sin guardar.\n\nGuardalos (o descartalos) antes "
+                                        "de pasarla a otra ventana.", parent=raiz)
+            return
+        if t_ is pest_activa():
+            guardar_estado(t_)
+            pag_ = int(vista_activa().pag)  # la que se esta viendo
+        else:
+            pag_ = int(t_.get("pag", 0))
+        if pos is None:
+            pos = (raiz.winfo_rootx() + raiz.winfo_width() // 2 + 60, raiz.winfo_rooty() + 120)
+        args_ = [t_["ruta"], "--pdfol-ventana", "--pdfol-pagina", str(pag_), "--pdfol-pos", f"{pos[0]},{pos[1]}"]
+        if getattr(sys, "frozen", False):
+            cmd_ = [sys.executable] + args_
+        else:
+            cmd_ = [sys.executable, os.path.abspath(sys.argv[0])] + args_
+        try:
+            subprocess.Popen(cmd_, close_fds=True,
+                             creationflags=(0x00000008 | 0x00000200) if os.name == "nt" else 0)
+        except Exception as e:
+            v_estado.set(f"No se pudo abrir otra ventana: {e}")
+            return
+        cerrar_pestana(i, False)
+        v_estado.set(f"«{t_['nombre']}» se abrió en otra ventana de PdFOL.")
+
+    def menu_pestana(ev, i):
+        m_ = menu_contextual(raiz)
+        m_.add_command(label="Abrir en otra ventana", command=lambda: abrir_en_otra_ventana(i))
+        if len(pest) > 1:
+            m_.add_command(label="Comparar con la activa", command=lambda: comparar(vis["act"], i),
+                           state="normal" if i != vis["act"] else "disabled")
+        m_.add_separator()
+        m_.add_command(label="Cerrar", command=lambda: cerrar_pestana(i))
+        m_.tk_popup(ev.x_root, ev.y_root)
+
+    def arrastrando_pestana(ev):
+        a_ = vis.get("arr_pest")
+        if a_ and fuera_de_la_ventana(ev.x_root, ev.y_root):
+            v_estado.set("Soltá aquí para abrir la pestaña en otra ventana de PdFOL.")
+
     def soltar_pestana(ev):
         a_ = vis.get("arr_pest")
         vis["arr_pest"] = None
         if not a_:
             return
         i, x0_, y0_ = a_
+        if fuera_de_la_ventana(ev.x_root, ev.y_root):  # v5.7.1: arrastrada afuera (por ej. a la otra pantalla)
+            abrir_en_otra_ventana(i, (ev.x_root, ev.y_root))
+            return
         j = widget_pestana(raiz.winfo_containing(ev.x_root, ev.y_root))
         if j is not None and j != i and abs(ev.x_root - x0_) + abs(ev.y_root - y0_) > 10:
             comparar(i, j)  # pestana arrastrada sobre otra: lado a lado
@@ -19410,6 +19482,16 @@ def iniciar_interfaz():
         _tiempo("ventana visible")
         if not os.environ.get("PDFOL_PRUEBA"):
             geo_ = almacen.datos.get("ventana", "max")
+            pos_n = arg_valor("--pdfol-pos")
+            if pos_n:  # v5.7.1: ventana aparte: en la pantalla donde se solto la pestana
+                try:
+                    almacen.datos["ventana_monitor"] = [int(v_) for v_ in pos_n.split(",")][:2]
+                    if geo_ != "max":
+                        w_g, h_g = (int(v_) for v_ in geo_.split("+")[0].split("x"))
+                        mx_g, my_g = almacen.datos["ventana_monitor"]
+                        geo_ = f"{w_g}x{h_g}+{max(0, mx_g - w_g // 2)}+{max(0, my_g - 20)}"
+                except Exception:
+                    pass
             if geo_ != "max":
                 try:
                     raiz.geometry(geo_)
@@ -19577,9 +19659,20 @@ def iniciar_interfaz():
 
     app["soltar"] = activar_soltar()
     dibujar_pestanas()
+    pag_n = arg_valor("--pdfol-pagina")
+    if pag_n is not None:
+        app["sin_preg_ult"] = True  # v5.7.1: ventana aparte: abre en la pagina que se estaba viendo
     for a_ in sys.argv[1:]:  # PDF arrastrados sobre el .exe o «Abrir con»: una pestana cada uno
         if os.path.isfile(a_) and a_.lower().endswith(".pdf"):
             abrir_pestana(os.path.abspath(a_))
+    if pag_n is not None and pest:
+        def _ir_pag_n(intento=0):
+            v_ = vista_activa()
+            if v_.layout():
+                v_.ir(int(pag_n))
+            elif intento < 60:
+                raiz.after(100, lambda: _ir_pag_n(intento + 1))
+        raiz.after(300, _ir_pag_n)
     mostrar_pagina("visor")
     for n_, b in botones_tema.items():
         b.configure(border_color=C["acento"] if n_ == V["apariencia"].get() else C["tarjeta"])
@@ -19744,7 +19837,7 @@ if __name__ == "__main__":
     elif "--pdfol-instalar" in args:  # v5.6.4: el PdFOL nuevo se instala solo
         k_ = args.index("--pdfol-instalar")
         instalar_actualizacion(args[k_ + 1], args[k_ + 2])
-    elif any(x.startswith("--") for x in args):
+    elif any(x.startswith("--") and not x.startswith("--pdfol-") for x in args):  # v5.7.1: --pdfol-ventana etc.
         modo_consola(args)
     else:
         threading.Thread(target=limpiar_restos_actualizacion, daemon=True).start()

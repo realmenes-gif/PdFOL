@@ -1,3 +1,9 @@
+## PdFOL v5.7.1 · by Meneses999
+
+- Nuevo: **abrir una pestaña en otra ventana** (clic derecho en la pestaña, o arrastrarla fuera de la ventana, por ejemplo a la otra pantalla).
+
+**Descarga:** `PdFOL_v5.7.1_portable.zip` (sin instalar) o `PdFOL_v5.7.1_instalador.exe`.
+
 ## PdFOL v5.7.0 · by Meneses999
 
 - **Miniaturas guardadas:** se reusan al volver a abrir y al guardar; solo se rehacen las páginas que cambiaron.
