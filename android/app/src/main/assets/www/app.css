@@ -431,3 +431,16 @@ body.eligiendo .visor .textLayer, body.eligiendo .visor .textLayer span { -webki
 .firma-en-pag.detras > svg, .firma-en-pag.detras > img { mix-blend-mode: multiply; }
 #herr-firma .fila-herr { flex-wrap: wrap; }
 #herr-firma .fila-herr button span { white-space: nowrap; }
+/* v1.8: lapiz propio (cada trazo es un dibujo que se toca, se mueve y se borra) */
+.visor .lapiz-pag { position: absolute; pointer-events: none; overflow: visible; }
+.visor.dibujando:not(.libre) .textLayer, .visor.dibujando:not(.libre) .annotationEditorLayer { pointer-events: none; }
+.visor.dibujando:not(.libre) { -webkit-user-select: none; user-select: none; }
+.visor .dib-borrar { position: absolute; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--borde, #D9E0E9);
+  background: var(--tarjeta, #fff); box-shadow: 0 2px 8px rgba(0, 0, 0, .18); display: grid; place-items: center; padding: 0; z-index: 5; }
+.visor .dib-borrar svg { width: 20px; height: 20px; fill: none; stroke: #D32F2F; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* v1.8: la barrita de pdf.js (Marcador y Texto): el boton de borrar con su icono adentro */
+.visor .editToolbar .deleteButton { display: grid !important; place-items: center; width: 34px !important; padding: 0 !important; position: relative; }
+.visor .editToolbar .deleteButton::before { content: "" !important; display: block !important; position: static !important; width: 18px !important; height: 18px !important;
+  margin: 0 !important; background-color: #D32F2F !important; -webkit-mask: url("lib/images/editor-toolbar-delete.svg") center / contain no-repeat !important;
+  mask: url("lib/images/editor-toolbar-delete.svg") center / contain no-repeat !important; }
+.visor .editToolbar .deleteButton::after { display: none !important; }

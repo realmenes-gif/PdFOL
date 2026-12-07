@@ -1,3 +1,10 @@
+## PdFOL para Android v1.8 · by Meneses999
+
+- **Lápiz nuevo**: cada trazo es un dibujo aparte. Tocalo para elegirlo, arrastralo para moverlo y borralo con la papelera que aparece pegada al dibujo.
+- **Formas perfectas**: al terminar un trazo, dejá el dedo quieto medio segundo y se vuelve **línea, flecha, círculo, óvalo, rectángulo, triángulo o rombo**.
+- **Deshacer y Rehacer** del lápiz, trazo por trazo.
+- Arreglado: la papelera de Marcador y Texto salía vacía o fuera de lugar.
+
 ## PdFOL para Android v1.7 · by Meneses999
 
 Lo de PdFOL de Windows que sirve en el teléfono:

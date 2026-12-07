@@ -2,9 +2,15 @@
 // Usa pdf.js (dibujo, texto, busqueda y marcas), pdf-lib (para estampar la firma al guardar)
 // y MuPDF (para cambiar el texto del PDF; se carga solo al usarlo).
 
-const VERSION = "1.7";
+const VERSION = "1.8";
 const REPO = "realmenes-gif/PdFOL";
 const CAMBIOS = [
+  ["1.8", [
+    "Lápiz nuevo: cada trazo es un dibujo aparte; tocalo para elegirlo, arrastralo para moverlo y borralo con la papelera que aparece al lado.",
+    "Formas perfectas: al terminar de dibujar, dejá el dedo quieto medio segundo y el trazo se vuelve línea, flecha, círculo, óvalo, rectángulo, triángulo o rombo.",
+    "Deshacer y Rehacer del lápiz trazo por trazo.",
+    "Arreglado: la papelera de Marcador y Texto salía vacía o fuera de lugar.",
+  ]],
   ["1.7", [
     "Buscar como en Windows: sin importar tildes, mayúsculas, espacios ni signos (coma, punto, guion); en todas las páginas, y se marca solo el resultado donde estás.",
     "Seguir donde quedaste: al volver a abrir un documento, pregunta si querés ir a la última página que estabas viendo.",
@@ -638,7 +644,7 @@ async function abrirDoc(f, { reemplazar = null } = {}) {
   const t = {
     id: ++uidPest, nombre: f.nombre || "documento.pdf", idNativo: f.idNativo || null, uri: f.uri || null,
     escribible: f.escribible !== false, cont, eventBus, linkService, findController, viewer, pdf: null,
-    firmas: [], cambios: [], modificado: false, editado: false, uiManager: null, pagIni: f.pagina || 1, escala: f.escala || null,
+    firmas: [], dibujos: [], histDib: [], rehDib: [], cambios: [], modificado: false, editado: false, uiManager: null, pagIni: f.pagina || 1, escala: f.escala || null,
     portada,
   };
   const src = {
@@ -687,6 +693,7 @@ async function abrirDoc(f, { reemplazar = null } = {}) {
   }
   if (f.persistente && f.uri) anotarReciente(t.nombre, f.uri);
   armarGestos(t);
+  armarLapiz(t); // v1.8
   armarSeleccion(t);
   armarCambios(t);
   try { if (AN?.autoprueba?.() && !window._autoEd) { window._autoEd = 1; setTimeout(() => autopruebaEditor(t), 3000); } } catch (e) { /* nada */ }
@@ -1549,7 +1556,7 @@ function ponerTipoMarca(tipo) {
   marcarTipo = tipo;
   for (const b of $("seg-marcar").children) b.classList.toggle("sel", b.dataset.m === tipo);
   const T = pdfjsLib.AnnotationEditorType, P = pdfjsLib.AnnotationEditorParamsType;
-  const modoPdf = tipo === "lapiz" ? T.INK : tipo === "libre" ? T.HIGHLIGHT : tipo === "escribir" ? T.FREETEXT : T.NONE;
+  const modoPdf = tipo === "lapiz" ? T.NONE : tipo === "libre" ? T.HIGHLIGHT : tipo === "escribir" ? T.FREETEXT : T.NONE;
   t.cont.classList.toggle("cambiando", tipo === "cambiar");
   try { t.viewer.annotationEditorMode = { mode: modoPdf }; } catch (e) { /* nada */ }
   t.cont.classList.toggle("dibujando", tipo === "lapiz" || tipo === "libre");
@@ -1561,7 +1568,9 @@ function ponerTipoMarca(tipo) {
     : tipo === "cambiar" ? "Tocá un texto del PDF para cambiarlo (el párrafo entero o solo la línea)."
       : "Dibujá con el dedo. Con dos dedos movés y hacés zoom.";
   dibujarColores();
+  if (tipo !== "lapiz") elegirDibujo(t, null);
   if (tipo === "cambiar") { estadoBotonesCambio(t); cargarEditor().catch(() => {}); } else aplicarParams();
+  if (tipo === "lapiz") estadoBotonesDibujo(t);
 }
 for (const b of $("seg-marcar").children) b.onclick = () => ponerTipoMarca(b.dataset.m);
 function dibujarColores() {
@@ -1617,10 +1626,367 @@ function aplicarParams() {
   }, 60);
 }
 const accionEditor = (name) => tabAct()?.eventBus.dispatch("editingaction", { source: window, name });
-$("m-deshacer").onclick = () => { if (marcarTipo === "cambiar") deshacerCambio(); else accionEditor("undo"); };
-$("m-rehacer").onclick = () => { if (marcarTipo === "cambiar") rehacerCambio(); else accionEditor("redo"); };
-$("m-borrar").onclick = () => { if (marcarTipo === "cambiar") quitarCambioSel(); else accionEditor("delete"); };
+$("m-deshacer").onclick = () => { if (marcarTipo === "cambiar") deshacerCambio(); else if (marcarTipo === "lapiz") deshacerDibujo(); else accionEditor("undo"); };
+$("m-rehacer").onclick = () => { if (marcarTipo === "cambiar") rehacerCambio(); else if (marcarTipo === "lapiz") rehacerDibujo(); else accionEditor("redo"); };
+$("m-borrar").onclick = () => { if (marcarTipo === "cambiar") quitarCambioSel(); else if (marcarTipo === "lapiz") borrarDibujo(); else accionEditor("delete"); };
 $("m-listo").onclick = salirDeModo;
+
+// ---------------------------------------------------------------- v1.8: lapiz propio
+// Cada trazo es un dibujo aparte {id, pag, pts:[x,y,...] en puntos de la hoja (escala 1), color, grosor, op}.
+// Se ven en una capa SVG por hoja y al guardar se estampan como las firmas. Al terminar un trazo, si se deja el
+// dedo quieto medio segundo, se vuelve la forma perfecta (linea, flecha, circulo, ovalo, rectangulo, triangulo, rombo).
+const QUIETO_MS = 500;
+function svgNS(tag, attrs) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attrs) el.setAttribute(k, attrs[k]);
+  return el;
+}
+function hojaDe(t, n) {
+  const pv = t.viewer.getPageView(n - 1);
+  if (!pv?.div) return null;
+  const vp = pv.viewport, W = vp.width / vp.scale, H = vp.height / vp.scale;
+  return { pv, d: pv.div, W, H };
+}
+function hojaEnPunto(t, x, y) {
+  const cur = t.viewer.currentPageNumber, n = t.pdf?.numPages || 0;
+  for (let i = Math.max(1, cur - 3); i <= Math.min(n, cur + 3); i++) {
+    const h = hojaDe(t, i);
+    if (!h) continue;
+    const r = h.d.getBoundingClientRect();
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return { n: i, r, ...h };
+  }
+  return null;
+}
+function capaDibujo(t, n) {
+  t.capasDib = t.capasDib || {};
+  let c = t.capasDib[n];
+  const h = hojaDe(t, n);
+  if (!c || !c.isConnected) {
+    c = svgNS("svg", { class: "lapiz-pag", preserveAspectRatio: "none" });
+    t.cont.querySelector(".capa-firmas").append(c);
+    t.capasDib[n] = c;
+  }
+  if (h) c.setAttribute("viewBox", `0 0 ${h.W} ${h.H}`); // (cambia si se gira la hoja)
+  return c;
+}
+function caminoDibujo(dib) {
+  return svgNS("path", { d: caminoSuave(dib.pts), fill: "none", stroke: dib.color, "stroke-opacity": dib.op,
+    "stroke-width": dib.grosor, "stroke-linecap": "round", "stroke-linejoin": "round" });
+}
+function cajaDibujo(dib) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < dib.pts.length; i += 2) {
+    x0 = Math.min(x0, dib.pts[i]); x1 = Math.max(x1, dib.pts[i]);
+    y0 = Math.min(y0, dib.pts[i + 1]); y1 = Math.max(y1, dib.pts[i + 1]);
+  }
+  const m = dib.grosor / 2;
+  return [x0 - m, y0 - m, x1 + m, y1 + m];
+}
+function dibujarDibujos(t, solo) {
+  const pags = solo ? [solo] : [...new Set([...t.dibujos.map((d) => d.pag), ...Object.keys(t.capasDib || {}).map(Number)])];
+  for (const n of pags) {
+    const h = hojaDe(t, n);
+    if (!h) continue;
+    const c = capaDibujo(t, n);
+    c.replaceChildren();
+    for (const dib of t.dibujos) if (dib.pag === n) c.append(caminoDibujo(dib));
+    const sd = t.dibSel;
+    if (sd && sd.pag === n) {
+      const [x0, y0, x1, y1] = cajaDibujo(sd), k = h.W / (h.d.offsetWidth || h.W), m = 6 * k;
+      c.append(svgNS("rect", { x: x0 - m, y: y0 - m, width: x1 - x0 + 2 * m, height: y1 - y0 + 2 * m, fill: "rgba(76,111,159,.07)",
+        stroke: "#4C6F9F", "stroke-width": 1.5 * k, "stroke-dasharray": `${5 * k} ${4 * k}`, rx: 4 * k }));
+    }
+  }
+  ubicarDibujos(t);
+}
+function ubicarDibujos(t) {
+  if (!t.capasDib) return;
+  for (const n in t.capasDib) {
+    const c = t.capasDib[n], h = hojaDe(t, +n);
+    if (!h) continue;
+    c.setAttribute("viewBox", `0 0 ${h.W} ${h.H}`);
+    Object.assign(c.style, { left: h.d.offsetLeft + "px", top: h.d.offsetTop + "px", width: h.d.offsetWidth + "px", height: h.d.offsetHeight + "px" });
+  }
+  // el boton de borrar va pegado arriba a la derecha del dibujo elegido
+  let b = t.cont.querySelector(".dib-borrar");
+  const sd = t.dibSel, h = sd && hojaDe(t, sd.pag);
+  if (!sd || !h) { b?.remove(); return; }
+  if (!b) {
+    b = document.createElement("button");
+    b.className = "dib-borrar";
+    b.setAttribute("aria-label", "Borrar dibujo");
+    b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>';
+    b.addEventListener("pointerdown", (e) => e.stopPropagation());
+    b.onclick = (e) => { e.stopPropagation(); borrarDibujo(); };
+    t.cont.querySelector(".capa-firmas").append(b);
+  }
+  const [, y0, x1] = cajaDibujo(sd), s = h.d.offsetWidth / h.W;
+  const left = Math.min(h.d.offsetLeft + x1 * s + 6, h.d.offsetLeft + h.d.offsetWidth - 40);
+  Object.assign(b.style, { left: left + "px", top: Math.max(h.d.offsetTop + 2, h.d.offsetTop + y0 * s - 44) + "px" });
+}
+function estadoBotonesDibujo(t) {
+  if (!t || marcarTipo !== "lapiz") return;
+  $("m-deshacer").disabled = !t.histDib.length;
+  $("m-rehacer").disabled = !t.rehDib.length;
+  $("m-borrar").disabled = !t.dibSel;
+}
+function copiaDibujos(l) { return l.map((d) => ({ ...d, pts: d.pts.slice() })); }
+function recordarDibujos(t) {
+  t.histDib.push(copiaDibujos(t.dibujos));
+  if (t.histDib.length > 80) t.histDib.shift();
+  t.rehDib = [];
+}
+function dibujosCambiaron(t) {
+  if (t.dibujos.length) marcarModificado(t, true);
+  else if (!t.firmas.length && !t.dibujos.length && !t.cambios.length && !t.editado) marcarModificado(t, false);
+  dibujarDibujos(t);
+  estadoBotonesDibujo(t);
+}
+function elegirDibujo(t, dib) {
+  if (!t || t.dibSel === dib) return;
+  t.dibSel = dib;
+  dibujarDibujos(t);
+  estadoBotonesDibujo(t);
+}
+function deshacerDibujo() {
+  const t = tabAct();
+  if (!t?.histDib.length) return;
+  t.rehDib.push(copiaDibujos(t.dibujos));
+  t.dibujos = t.histDib.pop();
+  t.dibSel = null;
+  dibujosCambiaron(t);
+}
+function rehacerDibujo() {
+  const t = tabAct();
+  if (!t?.rehDib.length) return;
+  t.histDib.push(copiaDibujos(t.dibujos));
+  t.dibujos = t.rehDib.pop();
+  t.dibSel = null;
+  dibujosCambiaron(t);
+}
+function borrarDibujo() {
+  const t = tabAct();
+  if (!t?.dibSel) return;
+  recordarDibujos(t);
+  const id = t.dibSel.id;
+  t.dibujos = t.dibujos.filter((d) => d.id !== id);
+  t.dibSel = null;
+  dibujosCambiaron(t);
+}
+// distancia de un punto al dibujo (para tocarlo y elegirlo)
+function distADibujo(dib, x, y) {
+  const p = dib.pts;
+  let m = Infinity;
+  if (p.length < 4) return Math.hypot(p[0] - x, p[1] - y);
+  for (let i = 0; i < p.length - 2; i += 2) {
+    const ax = p[i], ay = p[i + 1], bx = p[i + 2], by = p[i + 3], dx = bx - ax, dy = by - ay;
+    const l2 = dx * dx + dy * dy, u = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0;
+    m = Math.min(m, Math.hypot(ax + u * dx - x, ay + u * dy - y));
+  }
+  return m;
+}
+// ---- reconocer formas
+function rdp(P, eps) {
+  if (P.length < 3) return P.slice();
+  const a = P[0], b = P[P.length - 1];
+  let im = 0, dm = 0;
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  for (let i = 1; i < P.length - 1; i++) {
+    const d = L ? Math.abs((b[0] - a[0]) * (a[1] - P[i][1]) - (a[0] - P[i][0]) * (b[1] - a[1])) / L : Math.hypot(P[i][0] - a[0], P[i][1] - a[1]);
+    if (d > dm) { dm = d; im = i; }
+  }
+  if (dm <= eps) return [a, b];
+  return [...rdp(P.slice(0, im + 1), eps).slice(0, -1), ...rdp(P.slice(im), eps)];
+}
+function poligono(esq) { // cerrado, con la esquina repetida (asi el trazo suave no la redondea)
+  const lista = [...esq, esq[0]], out = [];
+  lista.forEach((q, i) => {
+    out.push(+q[0].toFixed(2), +q[1].toFixed(2));
+    if (i > 0 && i < lista.length - 1) out.push(+q[0].toFixed(2), +q[1].toFixed(2));
+  });
+  return out;
+}
+function elipse(cx, cy, rx, ry) {
+  const out = [];
+  for (let i = 0; i <= 72; i++) { const a = -Math.PI / 2 + i / 72 * 2 * Math.PI; out.push(+(cx + rx * Math.cos(a)).toFixed(2), +(cy + ry * Math.sin(a)).toFixed(2)); }
+  return out;
+}
+function reconocerForma(pts) {
+  const P = [];
+  for (let i = 0; i < pts.length; i += 2) P.push([pts[i], pts[i + 1]]);
+  if (P.length < 3) return null;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, largo = 0;
+  P.forEach((q, i) => {
+    x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]);
+    if (i) largo += Math.hypot(q[0] - P[i - 1][0], q[1] - P[i - 1][1]);
+  });
+  const bw = x1 - x0, bh = y1 - y0, diag = Math.hypot(bw, bh);
+  if (diag < 6) return null;
+  const A = P[0], Z = P[P.length - 1], ext = Math.hypot(Z[0] - A[0], Z[1] - A[1]);
+  if (ext / largo > 0.9) { // linea; casi horizontal o vertical: derecha
+    let zx = Z[0], zy = Z[1];
+    const ang = Math.abs(Math.atan2(zy - A[1], zx - A[0]) * 180 / Math.PI);
+    if (ang < 6 || ang > 174) zy = A[1];
+    else if (Math.abs(ang - 90) < 6) zx = A[0];
+    return { forma: "línea", pts: [A[0], A[1], zx, zy] };
+  }
+  if (ext > 0.3 * diag) { // abierto: flecha (una linea y la punta dibujada al final)
+    const s = rdp(P, 0.06 * diag);
+    if (s.length >= 4 && s.length <= 5) {
+      const pun = s[1];
+      const tallo = Math.hypot(pun[0] - A[0], pun[1] - A[1]);
+      if (tallo > 0.5 * largo) {
+        const ang = Math.atan2(pun[1] - A[1], pun[0] - A[0]), lp = Math.max(6, tallo * 0.2);
+        const ala = (d) => [pun[0] - lp * Math.cos(ang + d), pun[1] - lp * Math.sin(ang + d)];
+        const a1 = ala(0.5), a2 = ala(-0.5);
+        return { forma: "flecha", pts: [A[0], A[1], pun[0], pun[1], pun[0], pun[1], a1[0], a1[1], a1[0], a1[1],
+          pun[0], pun[1], pun[0], pun[1], a2[0], a2[1]].map((v) => +v.toFixed(2)) };
+      }
+    }
+    return null;
+  }
+  // cerrado: segun las esquinas y cuanto llena su caja
+  let area = 0;
+  for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; area += a[0] * b[1] - b[0] * a[1]; }
+  const ar = Math.abs(area) / 2 / Math.max(1, bw * bh);
+  let s = rdp(P, 0.09 * diag);
+  if (s.length > 2 && Math.hypot(s[0][0] - s[s.length - 1][0], s[0][1] - s[s.length - 1][1]) < 0.3 * diag) s = s.slice(0, -1);
+  const k = s.length;
+  const rect = { forma: "rectángulo", pts: poligono([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) };
+  if (k === 3 && ar < 0.7) return { forma: "triángulo", pts: poligono(s) };
+  if (k === 4 && ar > 0.8) return rect;
+  if (k >= 4 && ar < 0.66) {
+    // rombo: sus 4 puntas caen cerca de la mitad de cada lado de la caja
+    const arr = P.reduce((m, q) => (q[1] < m[1] ? q : m)), aba = P.reduce((m, q) => (q[1] > m[1] ? q : m));
+    const izq = P.reduce((m, q) => (q[0] < m[0] ? q : m)), der = P.reduce((m, q) => (q[0] > m[0] ? q : m));
+    const med = (v, a0, l) => l > 0 && (v - a0) / l > 0.25 && (v - a0) / l < 0.75;
+    if (med(arr[0], x0, bw) && med(aba[0], x0, bw) && med(izq[1], y0, bh) && med(der[1], y0, bh)) return { forma: "rombo", pts: poligono([arr, der, aba, izq]) };
+    let s3 = rdp(P, 0.16 * diag);
+    if (s3.length > 2 && Math.hypot(s3[0][0] - s3[s3.length - 1][0], s3[0][1] - s3[s3.length - 1][1]) < 0.3 * diag) s3 = s3.slice(0, -1);
+    if (s3.length === 3) return { forma: "triángulo", pts: poligono(s3) };
+  }
+  if (ar > 0.88) return rect;
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, asp = bw / Math.max(1, bh);
+  if (asp > 0.8 && asp < 1.25) { const r = (bw + bh) / 4; return { forma: "círculo", pts: elipse(cx, cy, r, r) }; }
+  return { forma: "óvalo", pts: elipse(cx, cy, bw / 2, bh / 2) };
+}
+// ---- dibujar con el dedo
+function armarLapiz(t) {
+  const c = t.cont;
+  let tr = null, mover = null;
+  const dedos = new Set();
+  const activo = () => modo === "marcar" && marcarTipo === "lapiz" && t === tabAct();
+  const enHoja = (h, e) => [(e.clientX - h.r.left) / h.r.width * h.W, (e.clientY - h.r.top) / h.r.height * h.H];
+  const cancelar = () => {
+    if (tr) { clearTimeout(tr.quieto); tr.el?.remove(); }
+    tr = null;
+    if (mover?.movio) { deshacerDibujo(); t.rehDib.pop(); }
+    mover = null;
+  };
+  c.addEventListener("pointerdown", (e) => {
+    if (!activo()) return;
+    if (e.target.closest?.(".dib-borrar")) return;
+    dedos.add(e.pointerId);
+    if (dedos.size > 1) { cancelar(); return; } // dos dedos: mover y hacer zoom
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const h = hojaEnPunto(t, e.clientX, e.clientY);
+    if (!h) return;
+    const [x, y] = enHoja(h, e);
+    const sd = t.dibSel;
+    if (sd && sd.pag === h.n) { // sobre el dibujo elegido: se arrastra
+      const [a, b, cc, d] = cajaDibujo(sd), m = 14 * h.W / h.r.width;
+      if (x > a - m && x < cc + m && y > b - m && y < d + m) {
+        mover = { dib: sd, x, y, h, movio: false };
+        return;
+      }
+    }
+    const pl = prefs.plumaLapiz;
+    tr = { h, pts: [+x.toFixed(2), +y.toFixed(2)], sx: e.clientX, sy: e.clientY, t0: Date.now(), lejos: false, forma: null,
+      color: COLORES_TINTA[pl.color]?.[1] || "#1E2730", grosor: pl.grosor, op: pl.op / 100, qx: e.clientX, qy: e.clientY };
+    tr.el = caminoDibujo(tr);
+    capaDibujo(t, h.n).append(tr.el);
+    ubicarDibujos(t);
+    tr.quieto = setTimeout(formaPerfecta, QUIETO_MS);
+  }, true);
+  function formaPerfecta() {
+    if (!tr || !tr.lejos || tr.forma) return;
+    const f = reconocerForma(tr.pts);
+    if (!f) return;
+    tr.forma = f.forma; tr.pts = f.pts;
+    tr.el.setAttribute("d", caminoSuave(tr.pts));
+    try { navigator.vibrate?.(20); } catch (er) { /* nada */ }
+    aviso(`Forma: ${f.forma}`, 1200);
+  }
+  c.addEventListener("pointermove", (e) => {
+    if (!activo() || dedos.size > 1) return;
+    if (mover) {
+      const [x, y] = enHoja(mover.h, e), dx = x - mover.x, dy = y - mover.y;
+      if (!mover.movio && Math.hypot(dx, dy) * mover.h.r.width / mover.h.W < 4) return;
+      if (!mover.movio) { recordarDibujos(t); mover.movio = true; }
+      mover.dib.pts = mover.dib.pts.map((v, i) => +(v + (i % 2 ? dy : dx)).toFixed(2));
+      mover.x = x; mover.y = y;
+      dibujarDibujos(t, mover.dib.pag);
+      return;
+    }
+    if (!tr || tr.forma) return;
+    if (Math.hypot(e.clientX - tr.sx, e.clientY - tr.sy) > 6) tr.lejos = true;
+    const [x, y] = enHoja(tr.h, e), n = tr.pts.length;
+    if (Math.hypot(x - tr.pts[n - 2], y - tr.pts[n - 1]) * tr.h.r.width / tr.h.W < 1.2) return;
+    tr.pts.push(+x.toFixed(2), +y.toFixed(2));
+    tr.el.setAttribute("d", caminoSuave(tr.pts));
+    if (Math.hypot(e.clientX - tr.qx, e.clientY - tr.qy) > 5) { // se movio: vuelve a esperar que quede quieto
+      tr.qx = e.clientX; tr.qy = e.clientY;
+      clearTimeout(tr.quieto);
+      tr.quieto = setTimeout(formaPerfecta, QUIETO_MS);
+    }
+  }, true);
+  const soltar = (e) => {
+    dedos.delete(e.pointerId);
+    if (!activo()) return;
+    if (mover) {
+      const mv = mover;
+      mover = null;
+      if (mv.movio) dibujosCambiaron(t);
+      return;
+    }
+    if (!tr) return;
+    clearTimeout(tr.quieto);
+    const x = tr;
+    tr = null;
+    x.el.remove();
+    if (!x.lejos) {
+      if (Date.now() - x.t0 < 400) { // un toque: elige el dibujo que esta ahi (o ninguno)
+        const tol = 16 * x.h.W / x.h.r.width;
+        let mejor = null, dm = Infinity;
+        for (const d of t.dibujos) if (d.pag === x.h.n) {
+          const dd = distADibujo(d, x.pts[0], x.pts[1]) - d.grosor / 2;
+          if (dd < dm) { dm = dd; mejor = d; }
+        }
+        elegirDibujo(t, dm < tol ? mejor : null);
+      }
+      return;
+    }
+    recordarDibujos(t);
+    t.dibujos.push({ id: Date.now() + Math.random(), pag: x.h.n, pts: x.pts, color: x.color, grosor: x.grosor, op: x.op, forma: x.forma });
+    t.dibSel = null;
+    dibujosCambiaron(t);
+  };
+  c.addEventListener("pointerup", soltar, true);
+  c.addEventListener("pointercancel", (e) => { dedos.delete(e.pointerId); if (activo()) cancelar(); }, true);
+}
+// para estampar: cada dibujo como una firma de trazo en su caja
+function dibujosComoFirmas(t) {
+  return t.dibujos.map((d) => {
+    const h = hojaDe(t, d.pag);
+    const W = h?.W || 612, H = h?.H || 792;
+    let [x0, y0, x1, y1] = cajaDibujo(d);
+    x1 = Math.max(x1, x0 + 1); y1 = Math.max(y1, y0 + 1);
+    return { pag: d.pag, x: x0 / W, y: y0 / H, w: (x1 - x0) / W,
+      f: { tipo: "trazo", w: x1 - x0, h: y1 - y0, color: d.color, grosor: d.grosor, op: d.op,
+        trazos: [d.pts.map((v, i) => +(v - (i % 2 ? y0 : x0)).toFixed(2))] } };
+  });
+}
+
 
 // ---------------------------------------------------------------- elegir texto (propio, suave en pantallas tactiles)
 // Mantener apretado elige la palabra; despues se estira con los dos tiradores. Funciona igual con el texto del PDF
@@ -2404,6 +2770,7 @@ function dibujarFirmas(t) {
   ubicarFirmas(t);
 }
 function ubicarFirmas(t) {
+  if (t.capasDib) ubicarDibujos(t);
   if (t.cambios?.length) ubicarCambios(t);
   if (!t.firmas.length) return;
   cancelAnimationFrame(t.rafFirmas);
@@ -2502,7 +2869,7 @@ $("f-quitar").onclick = () => {
   t.firmaEdit = null;
   dibujarFirmas(t);
   editarFirma(t, null);
-  if (!t.firmas.length && !t.cambios.length && !t.editado) marcarModificado(t, false);
+  if (!t.firmas.length && !t.dibujos.length && !t.cambios.length && !t.editado) marcarModificado(t, false);
 };
 $("f-otra").onclick = () => { const t = tabAct(); if (t) { editarFirma(t, null); elegirFirma(); } };
 $("f-mas-firma").onclick = () => { const t = tabAct(); if (t) { editarFirma(t, null); firmarRapido("firmas"); } };
@@ -2643,7 +3010,7 @@ async function editarCambio(t, c) {
 function quitarCambio(t, c) {
   t.cambios = t.cambios.filter((x) => x !== c);
   if (t.cambioSel === c) t.cambioSel = null;
-  if (!t.firmas.length && !t.cambios.length && !t.editado) marcarModificado(t, false);
+  if (!t.firmas.length && !t.dibujos.length && !t.cambios.length && !t.editado) marcarModificado(t, false);
   dibujarCambios(t);
 }
 function deshacerCambio() {
@@ -2756,10 +3123,10 @@ async function pngDe(src) {
   return new Uint8Array(await blob.arrayBuffer());
 }
 // estampa firmas y sellos en el PDF (los dibujados quedan vectoriales, nitidos a cualquier zoom)
-async function estamparFirmas(t, datos) {
+async function estamparFirmas(t, datos, lista = t.firmas) {
   const L = await cargarPdfLib();
   const doc = await L.PDFDocument.load(datos, { updateMetadata: false });
-  for (const fi of t.firmas) {
+  for (const fi of lista) {
     const pag = await t.pdf.getPage(fi.pag);
     const vp = pag.getViewport({ scale: 1 });
     const x0 = fi.x * vp.width, y0 = fi.y * vp.height;
@@ -2832,9 +3199,9 @@ async function bytesFinales(t) {
       throw new Error(/password|encrypt/i.test(String(e)) ? "Este PDF está protegido y no se puede cambiar el texto." : "No se pudo cambiar el texto del PDF.");
     }
   }
-  if (t.firmas.length) {
+  if (t.firmas.length || t.dibujos.length) {
     try {
-      datos = await estamparFirmas(t, datos);
+      datos = await estamparFirmas(t, datos, [...dibujosComoFirmas(t), ...t.firmas]);
     } catch (e) {
       console.error(e);
       throw new Error(/encrypt/i.test(String(e)) ? "Este PDF está protegido y no se puede firmar." : "No se pudo poner la firma en el PDF.");
