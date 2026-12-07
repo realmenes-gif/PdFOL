@@ -363,12 +363,16 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.7.2"
-VERSION_INTERNA = "5.7.2"
+VERSION = "v5.7.3"
+VERSION_INTERNA = "5.7.3"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.7.3", [
+        "Organizar: un cartel arriba a la derecha dice cuántas páginas hay seleccionadas y cuáles "
+        "(por ejemplo «4 páginas seleccionadas de 42 · 2–4, 7»).",
+    ]),
     ("v5.7.2", [
         "Arreglado: en Organizar, escribir un número de página y dar Enter no hacía nada. Ahora va a esa página y la "
         "elige (también los botones anterior/siguiente).",
@@ -8440,6 +8444,9 @@ def iniciar_interfaz():
     marco_cv.grid_columnconfigure(0, weight=1)
     marco_cv.grid_rowconfigure(0, weight=1)
     cv = tk.Canvas(marco_cv, highlightthickness=0, bd=0, takefocus=1)
+    # v5.7.3: cartel con cuantas paginas hay elegidas (arriba a la derecha, sobre las paginas)
+    l_org_sel = ctk.CTkLabel(marco_cv, text="", font=F(12, "bold"), text_color="#FFFFFF", fg_color=C["acento"],
+                             corner_radius=12, height=26)
     cv.grid(row=0, column=0, sticky="nsew", padx=(8, 0), pady=8)
     sb_org = Desliz(marco_cv, command=cv.yview, button_color=C["suave_h"],
                               button_hover_color=C["borde"])
@@ -9274,6 +9281,25 @@ def iniciar_interfaz():
                 txt += f" de {len(org['fuentes'])} PDF"
             txt += f"  ·  {len(org['sel'])} seleccionadas" if org["sel"] else ""
             v_org_info.set(txt)
+        try:  # v5.7.3: cartel a la vista
+            ns_ = len(org["sel"]) if n else 0
+            if ns_:
+                q_ = sorted(org["sel"])
+                tramos, a_ = [], q_[0]
+                for b_, c_ in zip(q_, q_[1:] + [None]):
+                    if c_ != b_ + 1:
+                        tramos.append(f"{a_ + 1}" if a_ == b_ else f"{a_ + 1}–{b_ + 1}")
+                        a_ = c_
+                det_ = ", ".join(tramos)
+                det_ = det_ if len(det_) <= 40 else det_[:38] + "…"
+                l_org_sel.configure(text=f"  {ns_} página{'s' if ns_ != 1 else ''} seleccionada{'s' if ns_ != 1 else ''}"
+                                         f" de {n}  ·  {det_}  ")
+                l_org_sel.place(relx=1.0, x=-22, y=8, anchor="ne")
+                l_org_sel.lift()
+            else:
+                l_org_sel.place_forget()
+        except Exception:
+            pass
         # leyenda de colores por documento
         firma = (tuple(f_ for f_ in org["fuentes"] if not es_hoja_blanca(f_))
                  if len([f_ for f_ in org["fuentes"] if not es_hoja_blanca(f_)]) > 1 and n else (), modo_oscuro())

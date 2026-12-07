@@ -1,3 +1,9 @@
+## PdFOL v5.7.3 · by Meneses999
+
+- **Organizar:** un cartel muestra cuántas páginas hay seleccionadas y cuáles.
+
+**Descarga:** `PdFOL_v5.7.3_portable.zip` (sin instalar) o `PdFOL_v5.7.3_instalador.exe`.
+
 ## PdFOL v5.7.2 · by Meneses999
 
 - Arreglado: en **Organizar**, escribir el número de página y dar Enter lleva a esa página.
