@@ -363,12 +363,16 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.8.1"
-VERSION_INTERNA = "5.8.1"
+VERSION = "v5.8.2"
+VERSION_INTERNA = "5.8.2"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.8.2", [
+        "Siguiente y Anterior (en Marcas) ahora tienen flechas.",
+        "Arreglado: con los temas nuevos la pantalla de inicio no abría (no salieron la v5.8.0 ni la v5.8.1).",
+    ]),
     ("v5.8.1", [
         "Cada tema cambia también los íconos: Fluent (cuadrito suave del color), Profesional (trazo fino de un "
         "solo color), Grafito (círculo oscuro y brillo suave).",
@@ -907,11 +911,18 @@ def pantalla_de_inicio():
         tarjeta, borde, texto, texto2, acento, suave = (
             ("#232A27", "#3A4640", "#E6ECE8", "#9FB0A6", "#9FB0A6", "#2C3531") if oscuro else
             ("#FFFFFF", "#D5DFD9", "#1F2A25", "#66766D", "#5F7D6C", "#E5EDE8"))
-    elif _pref_guardada("tema", "Azul gris") in TEMAS:
-        k_ = 1 if oscuro else 0
-        pal_ = TEMAS[_pref_guardada("tema", "Azul gris")]
-        tarjeta, borde, texto, texto2, acento, suave = (pal_[c_][k_] for c_ in
-                                                        ("tarjeta", "borde", "texto", "texto2", "acento", "suave"))
+    else:  # v5.8: los otros temas (la pantalla de inicio corre antes de que exista TEMAS)
+        pal_ = {  # tarjeta, borde, texto, texto2, acento, suave: (claro, oscuro)
+            "Fluent": (("#FFFFFF", "#D8E0EA", "#1B2433", "#64748B", "#2563EB", "#E8EEF8"),
+                       ("#242A33", "#333B47", "#E8ECF2", "#98A3B3", "#4C8DF6", "#2B323D")),
+            "Profesional": (("#FFFFFF", "#E5E7EB", "#111827", "#6B7280", "#1E40AF", "#EEF2F7"),
+                            ("#1E2533", "#2E3747", "#E5E9F0", "#97A1B2", "#5B84E8", "#263042")),
+            "Grafito": (("#FFFFFF", "#DCDFE5", "#1C1F24", "#6B7280", "#3F6FD8", "#E9ECF1"),
+                        ("#1E222A", "#2A2F38", "#E6E9EF", "#9AA3B2", "#5B8DEF", "#252A33")),
+            "Negro": (("#0E0E0E", "#262626", "#F5F5F5", "#A3A3A3", "#3B82F6", "#1A1A1A"),) * 2,
+        }.get(_pref_guardada("tema", "Azul gris"))
+        if pal_:
+            tarjeta, borde, texto, texto2, acento, suave = pal_[1 if oscuro else 0]
 
     def hx(c_):
         c_ = c_.lstrip("#")
@@ -4515,6 +4526,8 @@ GLIFOS = {
                 (18.5, 15)], [(3, 20.5), (21, 20.5)]],
     "ant": [_arco(12, 12, 9, 0, 360, 28), [(8, 12.5), (12, 8.5), (16, 12.5)], [(12, 8.5), (12, 16.5)]],
     "sig": [_arco(12, 12, 9, 0, 360, 28), [(8, 11.5), (12, 15.5), (16, 11.5)], [(12, 7.5), (12, 15.5)]],
+    "flecha_sig": [[(12, 3.5), (12, 20)], [(5.5, 13.5), (12, 20), (18.5, 13.5)]],  # v5.8.2: flechas limpias
+    "flecha_ant": [[(12, 20.5), (12, 4)], [(5.5, 10.5), (12, 4), (18.5, 10.5)]],
     "zoom_menos": [_arco(12, 12, 9, 0, 360, 28), [(8, 12), (16, 12)]],
     "zoom_mas": [_arco(12, 12, 9, 0, 360, 28), [(8, 12), (16, 12)], [(12, 8), (12, 16)]],
     "carpeta": [[(3, 7.5), (3, 18.5), (21, 18.5), (21, 9), (11.5, 9), (9.5, 6.5), (3, 6.5), (3, 7.5)]],
@@ -7211,7 +7224,7 @@ def iniciar_interfaz():
                    "firmar": "#7C3AED", "organizar_g": "#06B6D4", "extraer": "#2563EB", "unir": "#0891B2", "hoja_blanca": "#10B981",
                    "girar_izq": "#475569", "girar_der": "#475569", "eliminar": "#DC2626", "comparar": "#0D9488",
                    "aplanar": "#8B5CF6", "foliar": "#F59E0B", "comprimir": "#10B981", "word": "#2B579A",
-                   "excel": "#217346", "imagen_g": "#D97706", "marcar_g": "#EF4444", "pagina": "#3B82F6", "perfil": "#EC4899", "apariencia": "#64748B",
+                   "excel": "#217346", "imagen_g": "#D97706", "marcar_g": "#EF4444", "flecha_sig": "#EF4444", "flecha_ant": "#EF4444", "pagina": "#3B82F6", "perfil": "#EC4899", "apariencia": "#64748B",
                    "ayuda": "#2563EB", "acerca": "#475569", "novedades": "#F59E0B", "actualizar": "#16A34A",
                    "ancho": "#475569", "una": "#475569", "continua": "#475569", "dos": "#475569",
                    "completa": "#475569", "miniaturas": "#475569", "marcadores": "#475569", "zoom_mas": "#475569",
@@ -7301,9 +7314,9 @@ def iniciar_interfaz():
                         x_=cinta.winfo_rootx() + (app.get("_x_marcar") or 300),
                         y_=cinta.winfo_rooty() + cinta.winfo_height()), bool(marcadas()), "g",
                                  "Marcar páginas con colores mientras leés (tecla M)"),
-                                ("marca_sig", "Siguiente", "sig", lambda: ir_marcada(1), False, "p",
+                                ("marca_sig", "Siguiente", "flecha_sig", lambda: ir_marcada(1), False, "p",
                                  "Ir a la siguiente página marcada (Ctrl+↓)"),
-                                ("marca_ant", "Anterior", "ant", lambda: ir_marcada(-1), False, "p",
+                                ("marca_ant", "Anterior", "flecha_ant", lambda: ir_marcada(-1), False, "p",
                                  "Ir a la anterior página marcada (Ctrl+↑)"),
                                 ("marca_quitar", "Quitar marcas", "desmarcar", lambda: menu_quitar_marcas(
                                     x_=cinta.winfo_rootx() + (app.get("_x_marcar") or 300),

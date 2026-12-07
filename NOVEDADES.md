@@ -1,3 +1,10 @@
+## PdFOL v5.8.2 · by Meneses999
+
+- **Temas que cambian los íconos:** Fluent, Profesional, Grafito y el nuevo **Negro** (íconos de línea en degradado de colores).
+- Siguiente y Anterior (Marcas) con **flechas**.
+
+**Descarga:** `PdFOL_v5.8.2_portable.zip` (sin instalar) o `PdFOL_v5.8.2_instalador.exe`.
+
 ## PdFOL v5.8.1 · by Meneses999
 
 - Los **temas cambian los íconos** (no solo los colores).
