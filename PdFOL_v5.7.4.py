@@ -363,12 +363,16 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.7.3"
-VERSION_INTERNA = "5.7.3"
+VERSION = "v5.7.4"
+VERSION_INTERNA = "5.7.4"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.7.4", [
+        "Organizar: las páginas seleccionadas se muestran en la barra de botones, a la derecha (ya no flotando sobre "
+        "las páginas). Si la ventana es angosta y no entra, queda el contador de abajo.",
+    ]),
     ("v5.7.3", [
         "Organizar: un cartel arriba a la derecha dice cuántas páginas hay seleccionadas y cuáles "
         "(por ejemplo «4 páginas seleccionadas de 42 · 2–4, 7»).",
@@ -8444,9 +8448,10 @@ def iniciar_interfaz():
     marco_cv.grid_columnconfigure(0, weight=1)
     marco_cv.grid_rowconfigure(0, weight=1)
     cv = tk.Canvas(marco_cv, highlightthickness=0, bd=0, takefocus=1)
-    # v5.7.3: cartel con cuantas paginas hay elegidas (arriba a la derecha, sobre las paginas)
-    l_org_sel = ctk.CTkLabel(marco_cv, text="", font=F(12, "bold"), text_color="#FFFFFF", fg_color=C["acento"],
-                             corner_radius=12, height=26)
+    # v5.7.4: cuantas paginas hay elegidas: en la barra de botones, a la derecha
+    l_org_sel = ctk.CTkLabel(fila1, text="", font=F(13, "bold"), text_color="#FFFFFF", fg_color=C["acento"],
+                             corner_radius=12, height=32)
+    fila1.bind("<Configure>", lambda e: raiz.after_idle(org_info) if org.get("orden") else None, add="+")
     cv.grid(row=0, column=0, sticky="nsew", padx=(8, 0), pady=8)
     sb_org = Desliz(marco_cv, command=cv.yview, button_color=C["suave_h"],
                               button_hover_color=C["borde"])
@@ -9292,12 +9297,23 @@ def iniciar_interfaz():
                         a_ = c_
                 det_ = ", ".join(tramos)
                 det_ = det_ if len(det_) <= 40 else det_[:38] + "…"
-                l_org_sel.configure(text=f"  {ns_} página{'s' if ns_ != 1 else ''} seleccionada{'s' if ns_ != 1 else ''}"
-                                         f" de {n}  ·  {det_}  ")
-                l_org_sel.place(relx=1.0, x=-22, y=8, anchor="ne")
-                l_org_sel.lift()
+                botones_ = sum(w_.winfo_reqwidth() + 2 for w_ in fila1.pack_slaves() if w_ is not l_org_sel)
+                libre_ = fila1.winfo_width() - botones_ - 20
+                largo_ = (f"  {ns_} página{'s' if ns_ != 1 else ''} seleccionada{'s' if ns_ != 1 else ''}"
+                          f" de {n}  ·  {det_}  ")
+                corto_ = f"  {ns_} de {n} seleccionadas  "
+                texto_ = None
+                for t_ in (largo_, corto_):
+                    l_org_sel.configure(text=t_)
+                    if l_org_sel.winfo_reqwidth() <= libre_:
+                        texto_ = t_
+                        break
+                if texto_ is None:  # no entra sin tapar botones: queda el contador de abajo
+                    l_org_sel.pack_forget()
+                elif not l_org_sel.winfo_ismapped():
+                    l_org_sel.pack(side="right", padx=(8, 6))
             else:
-                l_org_sel.place_forget()
+                l_org_sel.pack_forget()
         except Exception:
             pass
         # leyenda de colores por documento

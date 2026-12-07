@@ -1,3 +1,9 @@
+## PdFOL v5.7.4 · by Meneses999
+
+- **Organizar:** las páginas seleccionadas se muestran en la barra de botones, a la derecha.
+
+**Descarga:** `PdFOL_v5.7.4_portable.zip` (sin instalar) o `PdFOL_v5.7.4_instalador.exe`.
+
 ## PdFOL v5.7.3 · by Meneses999
 
 - **Organizar:** un cartel muestra cuántas páginas hay seleccionadas y cuáles.
