@@ -1,3 +1,9 @@
+## PdFOL v5.7.5 · by Meneses999
+
+- **Organizar:** cartel corto de páginas seleccionadas («2/42 pág. selec.»).
+
+**Descarga:** `PdFOL_v5.7.5_portable.zip` (sin instalar) o `PdFOL_v5.7.5_instalador.exe`.
+
 ## PdFOL v5.7.4 · by Meneses999
 
 - **Organizar:** las páginas seleccionadas se muestran en la barra de botones, a la derecha.

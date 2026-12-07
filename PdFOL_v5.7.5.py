@@ -363,12 +363,15 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.7.4"
-VERSION_INTERNA = "5.7.4"
+VERSION = "v5.7.5"
+VERSION_INTERNA = "5.7.5"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.7.5", [
+        "Organizar: el cartel de páginas seleccionadas es corto («2/42 pág. selec.»).",
+    ]),
     ("v5.7.4", [
         "Organizar: las páginas seleccionadas se muestran en la barra de botones, a la derecha (ya no flotando sobre "
         "las páginas). Si la ventana es angosta y no entra, queda el contador de abajo.",
@@ -9299,9 +9302,8 @@ def iniciar_interfaz():
                 det_ = det_ if len(det_) <= 40 else det_[:38] + "…"
                 botones_ = sum(w_.winfo_reqwidth() + 2 for w_ in fila1.pack_slaves() if w_ is not l_org_sel)
                 libre_ = fila1.winfo_width() - botones_ - 20
-                largo_ = (f"  {ns_} página{'s' if ns_ != 1 else ''} seleccionada{'s' if ns_ != 1 else ''}"
-                          f" de {n}  ·  {det_}  ")
-                corto_ = f"  {ns_} de {n} seleccionadas  "
+                largo_ = f"  {ns_}/{n} pág. selec.  "  # v5.7.5: corto
+                corto_ = f" {ns_}/{n} "
                 texto_ = None
                 for t_ in (largo_, corto_):
                     l_org_sel.configure(text=t_)
