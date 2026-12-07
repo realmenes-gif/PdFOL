@@ -2,9 +2,19 @@
 // Usa pdf.js (dibujo, texto, busqueda y marcas), pdf-lib (para estampar la firma al guardar)
 // y MuPDF (para cambiar el texto del PDF; se carga solo al usarlo).
 
-const VERSION = "1.6";
+const VERSION = "1.7";
 const REPO = "realmenes-gif/PdFOL";
 const CAMBIOS = [
+  ["1.7", [
+    "Buscar como en Windows: sin importar tildes, mayúsculas, espacios ni signos (coma, punto, guion); en todas las páginas, y se marca solo el resultado donde estás.",
+    "Seguir donde quedaste: al volver a abrir un documento, pregunta si querés ir a la última página que estabas viendo.",
+    "Marcar páginas con colores (menú ⋮ → «Marcar la página…», o mantené apretada una miniatura): cinta de color en la hoja y punto en la miniatura. «Páginas marcadas…»: ir a la siguiente, sacarlas a un PDF nuevo, compartirlas o quitar las marcas, por color.",
+    "Firmas y sellos: flecha arriba para girarlos, botón Girar, Transparencia (75, 50, 25 %) y «Detrás del texto».",
+    "Cambiar texto: respeta la alineación (centrado, derecha, justificado), toma el párrafo entero aunque esté partido y los textos escritos varias veces encima (como BORRADOR) ya no salen repetidos.",
+    "Agregar una hoja en blanco (menú ⋮), del mismo tamaño que la siguiente.",
+    "Guardar en verde arriba cuando hay cambios sin guardar.",
+    "Miniaturas guardadas: no se vuelven a dibujar al cambiar de pestaña ni al volver a abrir el documento.",
+  ]],
   ["1.5.6", [
     "Girar la vista: botón redondo abajo a la izquierda (en tablet, junto al zoom) y en el menú ⋮ (derecha o izquierda). Solo cambia cómo se ve; el PDF queda igual.",
   ]],
@@ -231,8 +241,14 @@ function dibujarAcciones() {
   nav.innerHTML = "";
   const ancho = esAncho();
   const hayDoc = !!tabAct();
-  for (const a of ACCIONES) {
-    if (a.ancho && !ancho) continue;
+  const conCambios = !!tabAct()?.modificado;
+  for (const a0 of ACCIONES) {
+    let a = a0;
+    // v1.7: Guardar en verde cuando hay cambios sin guardar y gris cuando no (en el celular aparece solo si hay cambios)
+    if (a.k === "guardar") {
+      if (!ancho && !conCambios) continue;
+      a = { ...a, c: conCambios ? "#16A34A" : "#94A3B8", t: conCambios ? "Guardar" : "Guardado" };
+    } else if (a.ancho && !ancho) continue;
     if (!ancho && a.doc && !hayDoc) continue;           // en el celular, sin documento: solo Abrir y Más
     if (!ancho && a.k === "abrir" && hayDoc) continue;   // con documento, Abrir va en «Más»
     const b = document.createElement("button");
@@ -270,6 +286,11 @@ function menuMas(boton) {
   if (t) {
     if (!esAncho()) it.push({ t: "Miniaturas", i: ICO.minis, f: alternarMinis });
     it.push({ t: "Ir a la página…", i: ICO.pagina, f: irAPagina, der: `${t.viewer.currentPageNumber} de ${t.pdf.numPages}` });
+    const nAct = t.viewer.currentPageNumber, mAct = marcasDe(t)[nAct]; // v1.7
+    it.push({ t: `Marcar la página ${nAct}…`, i: mAct !== undefined ? `<circle cx="12" cy="12" r="6" fill="${COLORES_MARCA[mAct][1]}" stroke="none"/>` : ICO.marcador,
+      f: () => dialogoMarcar(t, nAct) });
+    it.push({ t: "Agregar hoja en blanco…", i: '<path d="M7 3h7l5 5v13H7z"/><path d="M12 11v6M9 14h6"/>', f: () => dialogoBlanca(t) });
+    if (Object.keys(marcasDe(t)).length) it.push({ t: "Páginas marcadas…", i: ICO.estrella, der: String(Object.keys(marcasDe(t)).length), f: () => menuMarcadas(t, boton) });
     it.push({ t: "Ajustar al ancho", i: ICO.ancho, f: () => aplicarAjuste(t, "ancho") });
     it.push({ t: "Página entera", i: ICO.entera, f: () => aplicarAjuste(t, "pagina") });
     it.push({ t: "Girar a la derecha", i: ICO.girarD, f: () => girarVista(t, 90), der: t.viewer.pagesRotation ? t.viewer.pagesRotation + "°" : "" });
@@ -348,6 +369,7 @@ function activar(i) {
 async function cerrarPestana(i, { preguntar = true } = {}) {
   const t = pest[i];
   if (!t) return;
+  recordarUltimaPagina(t); // v1.7
   if (preguntar && t.modificado) {
     activar(i);
     const r = await dialogo({
@@ -677,10 +699,12 @@ function conectarEventos(t) {
     if (t.escala && !isNaN(+t.escala)) viewer.currentScaleValue = t.escala;
     else aplicarAjuste(t, t.escala === "page-fit" ? "pagina" : "ancho", esAncho());
     if (t.pagIni > 1) viewer.currentPageNumber = Math.min(t.pagIni, t.pdf.numPages);
+    else setTimeout(() => preguntarUltimaPagina(t), 700); // v1.7
     actualizarIndicador(); actualizarZoomTxt();
     setTimeout(() => ocrAlMoverse(t), 900);
   });
   eventBus.on("pagechanging", () => {
+    clearTimeout(t.tUltPag); t.tUltPag = setTimeout(() => recordarUltimaPagina(t), 900); // v1.7
     if (t === tabAct()) { actualizarIndicador(true); marcarMiniAct(); clearTimeout(t.tOcrMov); t.tOcrMov = setTimeout(() => ocrAlMoverse(t), 400); }
   });
   eventBus.on("scalechanging", () => {
@@ -691,7 +715,7 @@ function conectarEventos(t) {
   eventBus.on("pagesloaded", () => { t.anchoRef = null; if (t.ajuste) aplicarAjuste(t, t.ajuste, t.ajusteTope); else igualarAnchos(t); });
   eventBus.on("rotationchanging", () => { t.anchoRef = null; igualarAnchos(t); });
   eventBus.on("updateviewarea", () => ubicarFirmas(t));
-  eventBus.on("pagerendered", (e) => { ubicarFirmas(t); ponerImagenNativa(t, e.source); if (!t.nativo) quitarPortada(t); });
+  eventBus.on("pagerendered", (e) => { ubicarFirmas(t); ponerImagenNativa(t, e.source); if (!t.nativo) quitarPortada(t); dibujarMarcas(t); });
   eventBus.on("textlayerrendered", (e) => revisarTextoPagina(t, e.pageNumber));
   eventBus.on("updatefindmatchescount", (e) => cuentaBusqueda(t, e.matchesCount));
   eventBus.on("updatefindcontrolstate", (e) => cuentaBusqueda(t, e.matchesCount, e.state));
@@ -723,10 +747,183 @@ function conectarEventos(t) {
   }, { passive: true });
 }
 
+// ---------------------------------------------------------------- v1.7: marcar paginas con colores (como en Windows)
+const COLORES_MARCA = [["Rojo", "#EF4444"], ["Naranja", "#F97316"], ["Amarillo", "#EAB308"], ["Verde", "#22C55E"],
+  ["Azul", "#3B82F6"], ["Morado", "#A855F7"]];
+const PLURAL_MARCA = ["rojas", "naranjas", "amarillas", "verdes", "azules", "moradas"];
+const SINGULAR_MARCA = ["roja", "naranja", "amarilla", "verde", "azul", "morada"];
+function marcasDe(t) {
+  if (!t.marcas) t.marcas = { ...((prefs.marcas || {})[claveDoc(t)] || {}) };
+  return t.marcas;
+}
+function guardarMarcas(t) {
+  const todas = prefs.marcas || {};
+  const k = claveDoc(t);
+  delete todas[k];
+  if (Object.keys(t.marcas || {}).length) todas[k] = t.marcas;
+  const ks = Object.keys(todas);
+  if (ks.length > 100) for (const x of ks.slice(0, ks.length - 100)) delete todas[x];
+  prefs.marcas = todas; guardarPrefs();
+}
+function ponerMarca(t, pags, color) {
+  const m = marcasDe(t);
+  for (const n of pags) { if (color === null) delete m[n]; else m[n] = color; }
+  guardarMarcas(t);
+  dibujarMarcas(t);
+}
+function dibujarMarcas(t) {
+  const m = marcasDe(t);
+  for (const pg of t.cont.querySelectorAll(".pdfViewer .page")) {
+    const n = +pg.dataset.pageNumber;
+    let cinta = pg.querySelector(".cinta-marca");
+    if (m[n] === undefined) { cinta?.remove(); continue; }
+    if (!cinta) {
+      cinta = document.createElement("button");
+      cinta.className = "cinta-marca";
+      cinta.onclick = (e) => { e.stopPropagation(); dialogoMarcar(t, n); };
+      pg.append(cinta);
+    }
+    cinta.style.background = COLORES_MARCA[m[n]][1];
+  }
+  if (t === tabAct()) for (const mi of $("minis").children) {
+    const n = +mi.dataset.n;
+    let pto = mi.querySelector(".punto-marca");
+    if (m[n] === undefined) { pto?.remove(); continue; }
+    if (!pto) { pto = document.createElement("i"); pto.className = "punto-marca"; mi.querySelector(".hoja")?.append(pto); }
+    pto.style.background = COLORES_MARCA[m[n]][1];
+  }
+}
+async function dialogoMarcar(t, n) {
+  const m = marcasDe(t);
+  const fichas = COLORES_MARCA.map(([nom, col], i) =>
+    `<button class="ficha-marca${m[n] === i ? " sel" : ""}" data-c="${i}" style="--c:${col}"><i></i>${nom}</button>`).join("");
+  const r = await dialogo({
+    titulo: `Marcar la página ${n}`,
+    html: `<div class="fichas-marca">${fichas}</div>`,
+    botones: m[n] !== undefined ? [["quitar", "Quitar la marca"], ["no", "Cerrar"]] : [["no", "Cerrar"]],
+    alAbrir: (d, fin) => { for (const b of d.querySelectorAll(".ficha-marca")) b.onclick = () => fin("c" + b.dataset.c); },
+  });
+  if (r === "quitar") { ponerMarca(t, [n], null); aviso(`Página ${n} sin marca.`); }
+  else if (r && r[0] === "c") { ponerMarca(t, [n], +r.slice(1)); aviso(`Página ${n} marcada (${SINGULAR_MARCA[+r.slice(1)]}).`); }
+}
+function paginasDeColor(t, c) {
+  return Object.entries(marcasDe(t)).filter(([, v]) => v === c).map(([k]) => +k).sort((a, b) => a - b);
+}
+async function pdfDePaginas(t, pags) {
+  const L = await cargarPdfLib();
+  const base = t.modificado ? await bytesFinales(t) : await t.pdf.getData();
+  const src = await L.PDFDocument.load(base, { ignoreEncryption: true });
+  const nuevo = await L.PDFDocument.create();
+  for (const p of await nuevo.copyPages(src, pags.map((n) => n - 1))) nuevo.addPage(p);
+  return await nuevo.save();
+}
+async function sacarMarcadas(t, c, como) {
+  const pags = c === "todas" ? Object.keys(marcasDe(t)).map(Number).sort((a, b) => a - b) : paginasDeColor(t, c);
+  if (!pags.length) return;
+  aviso("Preparando…", 20000);
+  let datos;
+  try { datos = await pdfDePaginas(t, pags); } catch (e) { console.error(e); aviso("No se pudieron sacar las páginas."); return; }
+  const suf = c === "todas" ? "marcadas" : PLURAL_MARCA[c];
+  const nombre = t.nombre.replace(/(\.pdf)?$/i, ` (${suf}).pdf`);
+  if (!AN) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([datos], { type: "application/pdf" })); a.download = nombre; a.click();
+    aviso(`${pags.length} página(s) en «${nombre}».`); return;
+  }
+  const r = await escribirNativo(datos, como === "compartir" ? "compartir" : "copia", t, nombre);
+  if (!r.ok) aviso(r.msg === "cancelado" ? "No se guardó." : (r.msg || "No se pudo."));
+  else if (como !== "compartir") aviso(`Guardado: «${r.extra?.nombre || nombre}» (${pags.length} página(s)).`);
+}
+function siguienteMarcada(t, c) {
+  const pags = c === "todas" ? Object.keys(marcasDe(t)).map(Number).sort((a, b) => a - b) : paginasDeColor(t, c);
+  if (!pags.length) return;
+  const act_ = t.viewer.currentPageNumber;
+  t.viewer.currentPageNumber = pags.find((n) => n > act_) || pags[0];
+}
+function menuMarcadas(t, ancla) {
+  const it = [{ tit: "Páginas marcadas" }];
+  const cols = [...new Set(Object.values(marcasDe(t)))].sort();
+  for (const c of cols) {
+    const n = paginasDeColor(t, c).length, pl = PLURAL_MARCA[c];
+    const punto = `<circle cx="12" cy="12" r="6" fill="${COLORES_MARCA[c][1]}" stroke="none"/>`;
+    it.push({ t: `Ir a la siguiente ${SINGULAR_MARCA[c]}`, i: punto, der: String(n), f: () => siguienteMarcada(t, c) });
+    it.push({ t: `Sacar las ${pl} a un PDF nuevo`, i: ICO.copia, f: () => sacarMarcadas(t, c, "guardar") });
+    it.push({ t: `Compartir las ${pl}`, i: ICO.compartir, f: () => sacarMarcadas(t, c, "compartir") });
+    it.push({ t: `Quitar las marcas ${pl}`, i: ICO.cerrar, f: () => { ponerMarca(t, paginasDeColor(t, c), null); aviso("Marcas quitadas."); } });
+    it.push("-");
+  }
+  if (cols.length > 1) {
+    it.push({ t: "Sacar todas las marcadas a un PDF nuevo", i: ICO.copia, f: () => sacarMarcadas(t, "todas", "guardar") });
+    it.push({ t: "Quitar todas las marcas", i: ICO.cerrar, f: () => { ponerMarca(t, Object.keys(marcasDe(t)).map(Number), null); aviso("Marcas quitadas."); } });
+  }
+  menu(it, ancla);
+}
+
+// ---------------------------------------------------------------- v1.7: hoja en blanco (del tamaño de la siguiente)
+async function insertarBlanca(t, pos) { // pos: 0 = antes de la primera ... numPages = al final
+  const n = t.pdf.numPages;
+  aviso("Agregando la hoja…", 20000);
+  try {
+    const L = await cargarPdfLib();
+    const base = t.modificado ? await bytesFinales(t) : await t.pdf.getData();
+    const doc = await L.PDFDocument.load(base, { ignoreEncryption: true, updateMetadata: false });
+    const ref = doc.getPage(Math.min(pos, n - 1)); // la que queda despues (si es al final, la anterior)
+    const { width, height } = ref.getSize();
+    const giro = ref.getRotation().angle % 180 !== 0;
+    const nueva = doc.insertPage(pos, [giro ? height : width, giro ? width : height]);
+    const datos = await doc.save({ useObjectStreams: true });
+    const esc = t.ajuste === "pagina" ? "page-fit" : t.ajuste ? "page-width" : t.viewer.currentScaleValue;
+    const nuevo = await abrirDoc({ nombre: t.nombre, idNativo: null, uri: t.uri, escribible: t.escribible, datos, pagina: pos + 1, escala: esc },
+      { reemplazar: t });
+    if (nuevo) {
+      nuevo.idNativo = t.idNativo; // se guarda en el mismo archivo
+      nuevo.marcas = Object.fromEntries(Object.entries(marcasDe(t)).map(([k, v]) => [+k > pos ? +k + 1 : +k, v]));
+      marcarModificado(nuevo, true);
+      const cm = 2.54 / 72;
+      aviso(`Hoja en blanco agregada como página ${pos + 1} (${(width * cm).toFixed(1)} × ${(height * cm).toFixed(1)} cm). Guardá para dejarla en el PDF.`, 4000);
+    }
+  } catch (e) { console.error(e); aviso("No se pudo agregar la hoja."); }
+}
+async function dialogoBlanca(t) {
+  const n = t.viewer.currentPageNumber;
+  const r = await dialogo({
+    titulo: "Agregar una hoja en blanco",
+    texto: "Sale del mismo tamaño y orientación que la hoja que queda después (si es la última, como la anterior).",
+    botones: [["antes", `Antes de la ${n}`], ["despues", `Después de la ${n}`, true]],
+  });
+  if (r === "antes") insertarBlanca(t, n - 1);
+  else if (r === "despues") insertarBlanca(t, n);
+}
+
+// v1.7: al volver a abrir un documento, pregunta si se abre en la pagina donde quedaste (como en Windows)
+function claveDoc(t) {
+  return (t.pdf?.fingerprints?.[0] || "") + "|" + (t.pdf?.numPages || 0);
+}
+function recordarUltimaPagina(t) {
+  if (!t.pdf || t.cerrada) return;
+  const u = prefs.ultPag || {};
+  const k = claveDoc(t);
+  delete u[k];
+  u[k] = t.viewer.currentPageNumber;
+  const ks = Object.keys(u);
+  if (ks.length > 200) for (const x of ks.slice(0, ks.length - 200)) delete u[x];
+  prefs.ultPag = u; guardarPrefs();
+}
+async function preguntarUltimaPagina(t) {
+  const n = (prefs.ultPag || {})[claveDoc(t)];
+  if (!n || n <= 1 || n > t.pdf.numPages || t.viewer.currentPageNumber !== 1 || !pest.includes(t)) return;
+  const r = await dialogo({
+    titulo: "Seguir donde quedaste",
+    texto: `La última vez quedaste en la página ${n} de ${t.pdf.numPages}. ¿Querés abrir el documento ahí?`,
+    botones: [["no", "No, desde el principio"], ["si", `Ir a la página ${n}`, true]],
+  });
+  if (r === "si" && pest.includes(t)) t.viewer.currentPageNumber = n;
+}
+
 function marcarModificado(t, si) {
   if (t.modificado === si) return;
   t.modificado = si;
-  dibujarPestanas();
+  dibujarPestanas(); // (redibuja tambien la barra: Guardar verde)
 }
 
 // ---------------------------------------------------------------- indicador de pagina y zoom
@@ -1081,6 +1278,48 @@ function dobleToque(t, x, y) {
 }
 
 // ---------------------------------------------------------------- miniaturas
+// v1.7: miniaturas guardadas (en la memoria de la app): no se vuelven a dibujar al cambiar de pestaña ni al volver
+// a abrir el documento; solo si el archivo cambio (la clave lleva la huella y el tamaño del archivo)
+let promDbMinis = null;
+function dbMinis() {
+  promDbMinis ||= new Promise((res) => {
+    try {
+      const r = indexedDB.open("pdfol_minis", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("minis");
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => res(null);
+    } catch (e) { res(null); }
+  });
+  return promDbMinis;
+}
+async function miniGuardada(k) {
+  const db = await dbMinis();
+  if (!db) return null;
+  return new Promise((res) => {
+    try { const q = db.transaction("minis").objectStore("minis").get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }
+    catch (e) { res(null); }
+  });
+}
+async function guardarMini(k, blob) {
+  const db = await dbMinis();
+  if (!db || !blob) return;
+  try {
+    const tx = db.transaction("minis", "readwrite"), st = tx.objectStore("minis");
+    st.put(blob, k);
+    if (Math.random() < 0.02) { // de vez en cuando: que no pase de ~3000 miniaturas
+      const c = st.count();
+      c.onsuccess = () => { if (c.result > 3000) st.clear(); };
+    }
+  } catch (e) { /* nada */ }
+}
+async function claveMinis(t) {
+  if (!t.claveMinis) {
+    let largo = 0;
+    try { largo = (await t.pdf.getDownloadInfo()).length; } catch (e) { /* nada */ }
+    t.claveMinis = `${t.pdf.fingerprints?.join("-")}|${t.pdf.numPages}|${largo}`;
+  }
+  return t.claveMinis;
+}
 let obsMinis = null;
 function alternarMinis() {
   const m = $("miniaturas");
@@ -1115,16 +1354,35 @@ function armarMinis() {
     const w = 96, h = Math.round(w * prop);
     d.innerHTML = `<div class="hoja" style="width:${w}px;height:${h}px"></div><span>${i}</span>`;
     d.onclick = () => {
+      if (d.largo) { d.largo = false; return; }
       t.viewer.currentPageNumber = i;
       if (!esAncho()) alternarMinis();
     };
+    let tLargo = 0; // v1.7: mantener apretada una miniatura: marcar la pagina
+    d.addEventListener("pointerdown", () => { tLargo = setTimeout(() => { d.largo = true; dialogoMarcar(t, i); }, 550); });
+    for (const ev of ["pointerup", "pointerleave", "pointercancel"]) d.addEventListener(ev, () => clearTimeout(tLargo));
+    d.oncontextmenu = (e) => e.preventDefault();
     c.append(d);
     obsMinis.observe(d);
   }
   marcarMiniAct(true);
+  dibujarMarcas(t);
 }
 async function dibujarMini(t, el) {
   try {
+    const n = +el.dataset.n;
+    t.minisMem ||= new Map();
+    let url = t.minisMem.get(n);
+    const k = (await claveMinis(t)) + "|" + n;
+    if (!url) { const bl = await miniGuardada(k); if (bl) { url = URL.createObjectURL(bl); t.minisMem.set(n, url); } }
+    if (url) { // v1.7: ya estaba hecha
+      const img = new Image();
+      img.alt = ""; img.style.cssText = "width:100%;height:100%;display:block";
+      img.onload = () => { const hoja = el.querySelector(".hoja"); hoja.style.height = Math.round(96 * img.naturalHeight / img.naturalWidth) + "px"; };
+      img.src = url;
+      el.querySelector(".hoja").append(img);
+      return;
+    }
     const pag = await t.pdf.getPage(+el.dataset.n);
     const vp1 = pag.getViewport({ scale: 1 });
     const esc = (110 * Math.min(2, window.devicePixelRatio || 1)) / vp1.width;
@@ -1143,6 +1401,7 @@ async function dibujarMini(t, el) {
     cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
     await renderPropio(pag, { canvas: cv, canvasContext: cv.getContext("2d"), viewport: vp }).promise;
     hoja.append(cv);
+    cv.toBlob((bl) => { if (bl) { t.minisMem.set(n, URL.createObjectURL(bl)); guardarMini(k, bl); } }, "image/webp", 0.8);
   } catch (e) { /* pagina dañada: queda en blanco */ }
 }
 function marcarMiniAct(desplazar) {
@@ -1171,14 +1430,78 @@ function cerrarBusqueda() {
   $("q-cuenta").textContent = "";
   dibujarAcciones();
 }
-function buscar(tipo, previo = false) {
+// v1.7: buscar como en PdFOL de Windows: sin importar tildes, mayusculas, espacios ni signos (coma, punto, guion).
+// PdFOL lee el texto de todas las hojas, encuentra las coincidencias «normalizadas» y le pasa a pdf.js las frases
+// tal como estan escritas en el PDF (pdf.js busca cualquiera de ellas). Se marca solo el resultado actual.
+const SIGNOS = /[\s.,;:'"`´“”‘’«»\-–—_()[\]{}\/\\|!¡?¿*#]/u;
+function normalizarConMapa(txt) {
+  let n = "";
+  const mapa = [];
+  for (let i = 0; i < txt.length; i++) {
+    const ch = txt[i];
+    if (SIGNOS.test(ch)) continue;
+    const b = ch.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    for (const c of b) { n += c; mapa.push(i); }
+  }
+  return [n, mapa];
+}
+async function textosDe(t) {
+  if (t.textosBusq) return t.textosBusq;
+  if (!t.promTextos) {
+    t.promTextos = (async () => {
+      const res = [];
+      for (let i = 1; i <= t.pdf.numPages; i++) {
+        try {
+          const tc = await (await t.pdf.getPage(i)).getTextContent();
+          const txt = tc.items.map((it) => (it.str || "") + (it.hasEOL ? " " : "")).join("");
+          const [n, mapa] = normalizarConMapa(txt);
+          res.push({ txt, n, mapa });
+        } catch (e) { res.push({ txt: "", n: "", mapa: [] }); }
+      }
+      t.textosBusq = res;
+      return res;
+    })();
+  }
+  return t.promTextos;
+}
+async function frasesDe(t, q) {
+  const [nq] = normalizarConMapa(q);
+  if (!nq) return [];
+  const frases = new Set();
+  for (const p of await textosDe(t)) {
+    let k = p.n.indexOf(nq);
+    while (k >= 0 && frases.size < 60) {
+      const a = p.mapa[k], b = p.mapa[k + nq.length - 1];
+      const f = p.txt.slice(a, b + 1).replace(/\s+/g, " ").trim();
+      if (f) frases.add(f);
+      k = p.n.indexOf(nq, k + 1);
+    }
+  }
+  return [...frases];
+}
+async function buscar(tipo, previo = false) {
   const t = tabAct();
   if (!t) return;
   const q = $("q").value;
-  if (!q) { t.eventBus.dispatch("findbarclose", { source: window }); $("q-cuenta").textContent = ""; return; }
+  if (!q.trim()) { t.eventBus.dispatch("findbarclose", { source: window }); $("q-cuenta").textContent = ""; return; }
+  let consulta = q;
+  if (tipo !== "again") {
+    const pedido = (t.pedidoBusq = (t.pedidoBusq || 0) + 1);
+    if (!t.textosBusq) $("q-cuenta").textContent = "…";
+    const frases = await frasesDe(t, q);
+    if (pedido !== t.pedidoBusq) return; // ya se escribio otra cosa
+    if (!frases.length) {
+      t.eventBus.dispatch("findbarclose", { source: window });
+      $("q-cuenta").textContent = "Sin resultados";
+      t.frasesBusq = null;
+      return;
+    }
+    t.frasesBusq = frases;
+  }
+  if (t.frasesBusq?.length) consulta = t.frasesBusq.length === 1 ? t.frasesBusq[0] : t.frasesBusq;
   t.eventBus.dispatch("find", {
-    source: window, type: tipo, query: q, caseSensitive: false, entireWord: false,
-    highlightAll: true, findPrevious: previo, matchDiacritics: false,
+    source: window, type: tipo, query: consulta, caseSensitive: false, entireWord: false,
+    highlightAll: false, findPrevious: previo, matchDiacritics: false,
   });
 }
 let tBusq = 0;
@@ -1192,6 +1515,7 @@ $("q-ant").onclick = () => buscar("again", true);
 $("q-cerrar").onclick = cerrarBusqueda;
 function cuentaBusqueda(t, mc, estado) {
   if (t !== tabAct()) return;
+  if (!t.frasesBusq) return; // v1.7: sin resultados (no lo pisa un aviso atrasado del visor)
   if (estado === 1) { $("q-cuenta").textContent = "Sin resultados"; return; }
   if (mc && mc.total) $("q-cuenta").textContent = `${mc.current || 0} de ${mc.total}`;
   else if (estado === 3) $("q-cuenta").textContent = "…";
@@ -2071,8 +2395,8 @@ function dibujarFirmas(t) {
   capa.innerHTML = "";
   for (const fi of t.firmas) {
     const el = document.createElement("div");
-    el.className = "firma-en-pag" + (fi === t.firmaEdit ? " edit" : "");
-    el.innerHTML = muestra(fi.f) + '<div class="tirador"></div>';
+    el.className = "firma-en-pag" + (fi === t.firmaEdit ? " edit" : "") + (fi.detras ? " detras" : "");
+    el.innerHTML = muestra(fi.f) + '<div class="tirador"></div><div class="girador"></div>'; // v1.7: flecha para girar
     fi.el = el;
     capa.append(el);
     arrastrarFirma(t, fi, el);
@@ -2092,12 +2416,17 @@ function ubicarFirmas(t) {
       const w = fi.w * W, h = w * fi.f.h / fi.f.w;
       Object.assign(fi.el.style, {
         left: d.offsetLeft + fi.x * W + "px", top: d.offsetTop + fi.y * H + "px", width: w + "px", height: h + "px",
+        transform: fi.giro ? `rotate(${fi.giro}deg)` : "", opacity: fi.op ?? 1, // v1.7
       });
     }
   });
 }
 function editarFirma(t, fi) {
   t.firmaEdit = fi;
+  if (fi) { // v1.7: la barra muestra como esta
+    $("f-transp").querySelector("span").textContent = (fi.op ?? 1) < 1 ? `${Math.round(fi.op * 100)} %` : "Transparencia";
+    $("f-detras").querySelector("span").textContent = fi.detras ? "Detrás del texto" : "Delante del texto";
+  }
   for (const x of t.firmas) x.el?.classList.toggle("edit", x === fi);
   if (fi) {
     if (modo === "marcar") salirDeModo();
@@ -2116,14 +2445,24 @@ function arrastrarFirma(t, fi, el) {
     if (t.firmaEdit !== fi) { editarFirma(t, fi); return; }
     el.setPointerCapture(e.pointerId);
     const pv = t.viewer.getPageView(fi.pag - 1);
+    const r = el.getBoundingClientRect();
     ini = { x: e.clientX, y: e.clientY, fx: fi.x, fy: fi.y, fw: fi.w, W: pv.div.offsetWidth, H: pv.div.offsetHeight,
-      tam: e.target.classList.contains("tirador") };
+      tam: e.target.classList.contains("tirador"), gira: e.target.classList.contains("girador"),
+      cx: r.left + r.width / 2, cy: r.top + r.height / 2, g0: fi.giro || 0 };
+    ini.a0 = Math.atan2(e.clientY - ini.cy, e.clientX - ini.cx) * 180 / Math.PI;
   });
   el.addEventListener("pointermove", (e) => {
     if (!ini) return;
     const dx = (e.clientX - ini.x) / ini.W, dy = (e.clientY - ini.y) / ini.H;
-    if (ini.tam) {
-      fi.w = Math.min(0.95, Math.max(0.06, ini.fw + dx));
+    if (ini.gira) { // v1.7: girar libre (se pega a derecho y a cada 90)
+      let g = ini.g0 + Math.atan2(e.clientY - ini.cy, e.clientX - ini.cx) * 180 / Math.PI - ini.a0;
+      g = ((g % 360) + 540) % 360 - 180;
+      for (const q of [-180, -90, 0, 90, 180]) if (Math.abs(g - q) < 4) g = q;
+      fi.giro = g === -180 ? 180 : g;
+    } else if (ini.tam) { // la esquina sigue el giro de la firma
+      const a = (fi.giro || 0) * Math.PI / 180;
+      const dl = (dx * ini.W * Math.cos(a) + dy * ini.H * Math.sin(a)) / ini.W;
+      fi.w = Math.min(0.95, Math.max(0.06, ini.fw + dl));
     } else {
       const hFrac = fi.w * (fi.f.h / fi.f.w) * (ini.W / ini.H);
       fi.x = Math.min(1 - fi.w, Math.max(0, ini.fx + dx));
@@ -2136,6 +2475,26 @@ function arrastrarFirma(t, fi, el) {
   el.addEventListener("pointercancel", fin);
 }
 $("f-listo").onclick = () => { const t = tabAct(); if (t) editarFirma(t, null); };
+// v1.7: girar, transparencia y detras del texto (como en Windows)
+$("f-girar").onclick = () => {
+  const fi = tabAct()?.firmaEdit; if (!fi) return;
+  fi.giro = ((((fi.giro || 0) + 90) % 360) + 540) % 360 - 180;
+  ubicarFirmas(tabAct());
+};
+$("f-transp").onclick = () => {
+  const fi = tabAct()?.firmaEdit; if (!fi) return;
+  const pasos = [1, 0.75, 0.5, 0.25];
+  fi.op = pasos[(pasos.indexOf(fi.op ?? 1) + 1) % pasos.length];
+  $("f-transp").querySelector("span").textContent = fi.op < 1 ? `${Math.round(fi.op * 100)} %` : "Transparencia";
+  ubicarFirmas(tabAct());
+};
+$("f-detras").onclick = () => {
+  const t = tabAct(), fi = t?.firmaEdit; if (!fi) return;
+  fi.detras = !fi.detras;
+  fi.el?.classList.toggle("detras", fi.detras);
+  $("f-detras").querySelector("span").textContent = fi.detras ? "Detrás del texto" : "Delante del texto";
+  aviso(fi.detras ? "Detrás del texto: el texto de la hoja queda por encima (si debajo hay una foto o un fondo, la tapa)." : "Delante del texto.", 3800);
+};
 $("f-quitar").onclick = () => {
   const t = tabAct();
   if (!t?.firmaEdit) return;
@@ -2213,15 +2572,15 @@ function baseCambio(c) {
   const b = c.bloque, l = b.lineas[c.linea];
   if (c.alcance === "linea") {
     return { rect: l.bbox, orig: l.txt.trim(), tam: l.tam, color: l.color, fam: l.fam, negrita: l.negrita, cursiva: l.cursiva,
-      base: l.base, x0: l.x0, inter: b.inter, dir: b.dir, ajustar: false };
+      base: l.base, x0: l.x0, inter: b.inter, dir: b.dir, ajustar: false, alin: b.alin === "just" ? "izq" : b.alin };
   }
   const l0 = b.lineas[0];
   return { rect: b.bbox, orig: b.txt, tam: b.tam, color: b.color, fam: b.fam, negrita: b.negrita, cursiva: b.cursiva,
-    base: l0.base, x0: l0.x0, inter: b.inter, dir: b.dir, ajustar: true };
+    base: l0.base, x0: l0.x0, inter: b.inter, dir: b.dir, ajustar: true, alin: b.alin };
 }
 function datosCambio(c) {
   return { pag: c.pag, rect: c.rect, txt: c.txt, tam: c.tam, color: c.color, fam: c.fam, negrita: c.negrita, cursiva: c.cursiva,
-    base: c.base, x0: c.x0, inter: c.inter, dir: c.dir, ajustar: c.ajustar };
+    base: c.base, x0: c.x0, inter: c.inter, dir: c.dir, ajustar: c.ajustar, alin: c.alin };
 }
 
 async function editarCambio(t, c) {
@@ -2356,9 +2715,15 @@ function ubicarCambios(t, ya = false) {
       const vert = Math.abs(c.dir[1]) > Math.abs(c.dir[0]);
       const ancho = (vert ? c.rect[3] - c.rect[1] : c.rect[2] - c.rect[0]) + 1;
       const ang = Math.atan2(c.dir[1], c.dir[0]);
+      const alinear = !vert && c.dir[0] > 0 && c.alin && c.alin !== "izq"; // v1.7: centrado, derecha, justificado
       Object.assign(txt.style, {
-        left: ox + c.x0 * s + "px", top: oy + c.base * s + "px", fontSize: c.tam * s + "px", lineHeight: c.inter * s + "px",
-        width: c.ajustar ? ancho * s + "px" : "auto",
+        // un solo renglon centrado o a la derecha: caja ancha para que crezca parejo hacia los dos lados (o hacia la izquierda)
+        left: ox + (alinear && !c.ajustar && c.alin !== "just" ? (c.alin === "centro" ? (c.rect[0] + c.rect[2]) / 2 * s - 1500 : c.rect[2] * s - 3000)
+          : (alinear ? c.rect[0] * s : c.x0 * s)) + "px",
+        top: oy + c.base * s + "px", fontSize: c.tam * s + "px", lineHeight: c.inter * s + "px",
+        width: alinear && !c.ajustar && c.alin !== "just" ? "3000px" : c.ajustar || alinear ? ancho * s + "px" : "auto",
+        textAlign: alinear ? { centro: "center", der: "right", just: "justify" }[c.alin] : "left", textAlignLast: c.alin === "just" ? "left" : "auto",
+        whiteSpace: alinear && !c.ajustar ? "pre" : txt.style.whiteSpace,
         // el origen es la base del primer renglon (como en el PDF)
         transform: `rotate(${ang}rad) translateY(${-(c.inter * s) / 2 - c.tam * s * 0.32}px)`,
       });
@@ -2399,13 +2764,28 @@ async function estamparFirmas(t, datos) {
     const vp = pag.getViewport({ scale: 1 });
     const x0 = fi.x * vp.width, y0 = fi.y * vp.height;
     const w = fi.w * vp.width, h = w * fi.f.h / fi.f.w;
-    const TL = vp.convertToPdfPoint(x0, y0), TR = vp.convertToPdfPoint(x0 + w, y0), BL = vp.convertToPdfPoint(x0, y0 + h);
+    // v1.7: girada alrededor de su centro (como se ve)
+    const ang = (fi.giro || 0) * Math.PI / 180, ccx = x0 + w / 2, ccy = y0 + h / 2;
+    const gp = (px, py) => vp.convertToPdfPoint(ccx + (px - ccx) * Math.cos(ang) - (py - ccy) * Math.sin(ang),
+      ccy + (px - ccx) * Math.sin(ang) + (py - ccy) * Math.cos(ang));
+    const TL = gp(x0, y0), TR = gp(x0 + w, y0), BL = gp(x0, y0 + h);
     const hoja = doc.getPage(fi.pag - 1);
+    const poner = (...ops) => { // v1.7: delante (al final) o detras del texto (al principio de la hoja)
+      if ((fi.op ?? 1) < 1) {
+        const gs = doc.context.register(doc.context.obj({ Type: "ExtGState", CA: fi.op, ca: fi.op }));
+        ops.splice(1, 0, L.setGraphicsState(hoja.node.newExtGState("GSo", gs)));
+      }
+      if (!fi.detras) { hoja.pushOperators(...ops); return; }
+      const ref = doc.context.register(doc.context.contentStream(ops));
+      const viejo = hoja.node.get(L.PDFName.of("Contents"));
+      const lista = viejo instanceof L.PDFArray ? viejo.asArray() : viejo ? [viejo] : [];
+      hoja.node.set(L.PDFName.of("Contents"), doc.context.obj([ref, ...lista]));
+    };
     if (fi.f.tipo === "imagen") { // imagen con fondo transparente: se dibuja en su caja
       const png = await pngDe(imgDe(fi.f));
       const im = await doc.embedPng(png);
       const nombre = hoja.node.newXObject("Firma", im.ref);
-      hoja.pushOperators(L.pushGraphicsState(),
+      poner(L.pushGraphicsState(),
         L.concatTransformationMatrix(TR[0] - TL[0], TR[1] - TL[1], -(BL[0] - TL[0]), -(BL[1] - TL[1]), BL[0], BL[1]),
         L.drawObject(nombre), L.popGraphicsState());
       continue;
@@ -2434,7 +2814,7 @@ async function estamparFirmas(t, datos) {
       ops.push(L.lineTo(p[p.length - 2], p[p.length - 1]));
     }
     ops.push(L.stroke(), L.popGraphicsState());
-    hoja.pushOperators(...ops);
+    poner(...ops);
   }
   return await doc.save({ useObjectStreams: true });
 }
@@ -2727,4 +3107,5 @@ async function autopruebaEditor(t) {
     console.log(`PdFOL EDITOR OK bloques=${bs.length} primero="${b.txt.slice(0, 40)}" bytes=${datos.length} ms=${Date.now() - t0}`);
   } catch (e) { console.log("PdFOL EDITOR ERROR " + (e?.stack || e)); }
 }
-window._pdfol = { pest, abrirDoc, guardar, bytesFinales, ponerFirma, prefs, entrarMarcar, ponerTipoMarca, alternarBusqueda, buscar, salirDeModo };
+window._pdfol = { pest, abrirDoc, guardar, bytesFinales, ponerFirma, prefs, entrarMarcar, ponerTipoMarca, alternarBusqueda, buscar, salirDeModo,
+  ev: (codigo) => eval(codigo) }; // v1.7: para las pruebas (llega a todo lo de este archivo)

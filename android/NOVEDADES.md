@@ -1,10 +1,14 @@
-## PdFOL para Android v1.6 · by Meneses999
+## PdFOL para Android v1.7 · by Meneses999
 
-Versión de fondo, como la v4.0 de Windows: más rápida.
+Lo de PdFOL de Windows que sirve en el teléfono:
 
-- **La hoja aparece enseguida al abrir**: el teléfono dibuja la primera página apenas llega el documento, mientras el visor termina de leerlo (antes había que esperar a que estuviera todo leído; en documentos grandes, unas 3 veces más rápido).
-- **Un solo motor de PDF**, encendido al iniciar la app y compartido por todos los documentos (antes cada PDF arrancaba el suyo).
-- **Deslizar más liviano**: el indicador de página y la barra de desplazamiento rápido se actualizan una vez por cuadro (antes en cada movimiento): la mitad de trabajo mientras te desplazás.
-- Sigue todo lo anterior (girar la vista, desplazamiento rápido, indicador de página grande…).
+- **Buscar mejor**: sin importar tildes, mayúsculas, espacios ni signos (por ejemplo «diseño construccion» encuentra «DISEÑO, CONSTRUCCIÓN»), en todas las páginas; se marca solo el resultado donde estás.
+- **Seguir donde quedaste**: al volver a abrir un PDF pregunta si querés ir a la última página que estabas viendo.
+- **Marcar páginas con colores** (menú ⋮ → «Marcar la página…», o mantené apretada una miniatura). En «Páginas marcadas…»: ir a la siguiente, **sacarlas a un PDF nuevo**, compartirlas o quitar las marcas, por color.
+- **Firmas y sellos**: flecha para **girarlos**, **transparencia** y **detrás del texto**.
+- **Cambiar texto**: respeta la **alineación** (centrado, derecha, justificado), toma el **párrafo entero** y ya no repite letras en textos como **BORRADOR**.
+- **Hoja en blanco** del mismo tamaño que la siguiente (menú ⋮).
+- **Guardar en verde** cuando hay cambios sin guardar.
+- **Miniaturas guardadas**: no se vuelven a dibujar.
 
-**Descarga:** `PdFOL_Android_v1.6.apk` (casi todos los teléfonos y tablets). Para equipos viejos de 32 bits: `PdFOL_Android_v1.6_32bits.apk`.
+**Descarga:** `PdFOL_Android_v1.7.apk` (casi todos los teléfonos y tablets). Para equipos viejos de 32 bits: `PdFOL_Android_v1.7_32bits.apk`.
