@@ -1,0 +1,71 @@
+{
+ "formato": 1,
+ "id": "fluent",
+ "nombre": "Fluent",
+ "version": 1,
+ "minimo": "5.9.0",
+ "autor": "Meneses999",
+ "descripcion": "Estilo Windows 11: claro y luminoso, azul vivo, cada ícono en un cuadrito suave de su color.",
+ "solo_oscuro": false,
+ "colores": {
+  "lat_ini": [
+   "#F3F6FA",
+   "#20252D"
+  ],
+  "lat_fin": [
+   "#E3E9F2",
+   "#1A1E25"
+  ],
+  "lat_sel": [
+   "#D3DEF2",
+   "#2C3A55"
+  ],
+  "fondo": [
+   "#EEF2F7",
+   "#1B1F27"
+  ],
+  "tarjeta": [
+   "#FFFFFF",
+   "#242A33"
+  ],
+  "borde": [
+   "#D8E0EA",
+   "#333B47"
+  ],
+  "linea": [
+   "#E5EAF1",
+   "#2C333D"
+  ],
+  "texto": [
+   "#1B2433",
+   "#E8ECF2"
+  ],
+  "texto2": [
+   "#64748B",
+   "#98A3B3"
+  ],
+  "acento": [
+   "#2563EB",
+   "#4C8DF6"
+  ],
+  "acento_h": [
+   "#1D4ED8",
+   "#3B7BE6"
+  ],
+  "suave": [
+   "#E8EEF8",
+   "#2B323D"
+  ],
+  "suave_h": [
+   "#DBE5F5",
+   "#343C48"
+  ],
+  "campo": [
+   "#F5F7FB",
+   "#1F242C"
+  ]
+ },
+ "iconos": {
+  "estilo": "fluent"
+ }
+}

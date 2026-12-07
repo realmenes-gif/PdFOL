@@ -1,0 +1,73 @@
+{
+ "formato": 1,
+ "id": "oceano",
+ "nombre": "Océano",
+ "version": 1,
+ "minimo": "5.9.0",
+ "autor": "Meneses999",
+ "descripcion": "Verde azulado y arena, fresco y claro. Íconos en círculo suave de su color.",
+ "solo_oscuro": false,
+ "colores": {
+  "lat_ini": [
+   "#ECF7F6",
+   "#132427"
+  ],
+  "lat_fin": [
+   "#D5ECEA",
+   "#0F1D20"
+  ],
+  "lat_sel": [
+   "#BFE3DF",
+   "#1F3D40"
+  ],
+  "fondo": [
+   "#EEF6F5",
+   "#0F1B1D"
+  ],
+  "tarjeta": [
+   "#FFFFFF",
+   "#162629"
+  ],
+  "borde": [
+   "#D3E6E3",
+   "#25393C"
+  ],
+  "linea": [
+   "#E2F0EE",
+   "#1D3033"
+  ],
+  "texto": [
+   "#123236",
+   "#E3F1EF"
+  ],
+  "texto2": [
+   "#5B7A7D",
+   "#93B1B3"
+  ],
+  "acento": [
+   "#0F8B8D",
+   "#2EC4B6"
+  ],
+  "acento_h": [
+   "#0B7476",
+   "#25AFA2"
+  ],
+  "suave": [
+   "#E1F1EF",
+   "#1C3134"
+  ],
+  "suave_h": [
+   "#CFE8E5",
+   "#24403F"
+  ],
+  "campo": [
+   "#F4FAF9",
+   "#132225"
+  ]
+ },
+ "iconos": {
+  "estilo": "fluent",
+  "radio": 0.5,
+  "opacidad": 50
+ }
+}

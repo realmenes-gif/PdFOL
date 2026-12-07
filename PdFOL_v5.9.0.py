@@ -363,12 +363,18 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.8.3"
-VERSION_INTERNA = "5.8.3"
+VERSION = "v5.9.0"
+VERSION_INTERNA = "5.9.0"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.9.0", [
+        "Nuevo: Tienda de temas (Apariencia › Color del tema › Tienda de temas). Los temas se bajan de internet y "
+        "se instalan sin actualizar PdFOL; los instalados funcionan sin conexión. Se pueden quitar.",
+        "Tema nuevo en la tienda: «Océano» (verde azulado, íconos en círculo).",
+        "Color del tema: hasta 6 temas por fila.",
+    ]),
     ("v5.8.3", [
         "Nuevo: Duplicar página (Inicio y Documento › Páginas, clic derecho en Organizar, en las miniaturas y en "
         "Página ▸ del visor). Con varias elegidas en Organizar, las duplica todas.",
@@ -927,6 +933,15 @@ def pantalla_de_inicio():
                         ("#1E222A", "#2A2F38", "#E6E9EF", "#9AA3B2", "#5B8DEF", "#252A33")),
             "Negro": (("#0E0E0E", "#262626", "#F5F5F5", "#A3A3A3", "#3B82F6", "#1A1A1A"),) * 2,
         }.get(_pref_guardada("tema", "Azul gris"))
+        if not pal_:  # v5.9.0: un tema de la tienda
+            try:
+                cargar_temas_instalados()
+                e_ = TEMAS.get(_pref_guardada("tema", "Azul gris"))
+                if e_:
+                    pal_ = tuple(tuple(e_[c_][k_] for c_ in ("tarjeta", "borde", "texto", "texto2", "acento", "suave"))
+                                 for k_ in (0, 1))
+            except Exception:
+                pal_ = None
         if pal_:
             tarjeta, borde, texto, texto2, acento, suave = pal_[1 if oscuro else 0]
 
@@ -4286,9 +4301,83 @@ TEMAS = {
 }
 
 
+# v5.9.0: TIENDA DE TEMAS. Un tema es un archivo JSON (colores + estilo de iconos con sus ajustes). Los de la tienda
+# estan en GitHub (carpeta temas/ del repositorio) y se instalan en <carpeta de datos>/temas, sin actualizar PdFOL.
+FORMATO_TEMA = 1
+URL_TEMAS = os.environ.get("PDFOL_URL_TEMAS") or "https://raw.githubusercontent.com/realmenes-gif/PdFOL/main/temas/"
+CLAVES_TEMA = ("lat_ini", "lat_fin", "lat_sel", "fondo", "tarjeta", "borde", "linea", "texto", "texto2", "acento",
+               "acento_h", "suave", "suave_h", "campo")
+ESTILOS_ICONO = ("clasico", "fluent", "profesional", "grafito", "negro")  # lo que este PdFOL sabe dibujar
+TEMAS_DE_FABRICA = set(TEMAS)
+TEMAS_FABRICA_COPIA = dict(TEMAS)
+TEMAS_INSTALADOS = {}  # nombre -> datos del archivo
+
+
+def _es_hex(v_):
+    import re as _re
+    return isinstance(v_, str) and bool(_re.fullmatch(r"#[0-9A-Fa-f]{6}", v_))
+
+
+def tema_desde_json(d_):
+    """Convierte un tema de la tienda en una entrada de TEMAS. Devuelve (nombre, entrada) o lanza ValueError
+    con el motivo (por ejemplo, si necesita una version mas nueva de PdFOL)."""
+    if not isinstance(d_, dict) or not isinstance(d_.get("nombre"), str) or not d_["nombre"].strip():
+        raise ValueError("el archivo no es un tema de PdFOL")
+    if int(d_.get("formato", 1)) > FORMATO_TEMA or version_tupla(d_.get("minimo", "0")) > version_tupla(VERSION_INTERNA):
+        raise ValueError(f"necesita PdFOL {d_.get('minimo', 'más nuevo')} o más nuevo (Buscar actualizaciones)")
+    col_ = d_.get("colores") or {}
+    ent_ = {}
+    for k_ in CLAVES_TEMA + ("barra_txt",):
+        v_ = col_.get(k_)
+        if v_ is None and k_ == "barra_txt":
+            continue
+        if isinstance(v_, str):
+            v_ = [v_, v_]
+        if not (isinstance(v_, (list, tuple)) and len(v_) == 2 and all(_es_hex(x) for x in v_)):
+            raise ValueError(f"color «{k_}» no válido")
+        ent_[k_] = (v_[0].upper(), v_[1].upper())
+    if isinstance(d_.get("barra_oscura"), (list, tuple)) and len(d_["barra_oscura"]) == 2:
+        ent_["barra_oscura"] = (bool(d_["barra_oscura"][0]), bool(d_["barra_oscura"][1]))
+    ic_ = dict(d_.get("iconos") or {})
+    est_ = ic_.pop("estilo", "clasico")
+    if est_ not in ESTILOS_ICONO:
+        raise ValueError(f"usa íconos «{est_}», que este PdFOL no sabe dibujar (Buscar actualizaciones)")
+    ent_["iconos"] = est_
+    ent_["iconos_p"] = ic_
+    ent_["solo_oscuro"] = bool(d_.get("solo_oscuro"))
+    return d_["nombre"].strip(), ent_
+
+
+def carpeta_temas():
+    return os.path.join(_carpeta_config(), "temas")
+
+
+def cargar_temas_instalados():
+    """Suma a TEMAS los temas bajados de la tienda (un archivo .json por tema). Uno con el mismo nombre que uno de
+    fabrica lo reemplaza (asi se pueden mejorar tambien los de fabrica desde la tienda)."""
+    import json as _json
+    if TEMAS_INSTALADOS.get("_cargados"):
+        return
+    TEMAS_INSTALADOS["_cargados"] = True
+    try:
+        archivos = sorted(f_ for f_ in os.listdir(carpeta_temas()) if f_.lower().endswith(".json"))
+    except Exception:
+        return
+    for f_ in archivos:
+        try:
+            with open(os.path.join(carpeta_temas(), f_), encoding="utf-8") as fh:
+                d_ = _json.load(fh)
+            nombre, ent_ = tema_desde_json(d_)
+            TEMAS[nombre] = ent_
+            TEMAS_INSTALADOS[nombre] = dict(d_, _archivo=f_)
+        except Exception:
+            pass  # un archivo roto o para un PdFOL mas nuevo no molesta
+
+
 def tema_guardado():
     """Nombre del color del tema guardado en las preferencias."""
     import json as _json
+    cargar_temas_instalados()
     base = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
     for carpeta in (base, os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "PdFOL")):
         try:
@@ -4304,15 +4393,40 @@ def aplicar_tema(nombre):
     """Cambia la paleta antes de armar la ventana."""
     C.pop("barra_txt", None)
     C.pop("barra_oscura", None)
+    cargar_temas_instalados()
     pal_ = dict(TEMAS.get(nombre, TEMAS["Azul gris"]))
     ESTILO["iconos"] = pal_.pop("iconos", "clasico")  # v5.8.1: cada tema tiene su estilo de iconos
+    ESTILO["p"] = pal_.pop("iconos_p", None) or {}  # v5.9.0: los ajustes del estilo (de la tienda)
     ESTILO["solo_oscuro"] = pal_.pop("solo_oscuro", False)
     C.update(pal_)
 
 
 # v5.8.1: estilo de los iconos del tema: clasico (cuadro de color con degradado), fluent (cuadro suave del color
 # con el dibujo en color), profesional (cuadro plano y trazo fino de un solo color) o grafito (circulo oscuro, brillo)
-ESTILO = {"iconos": "clasico"}
+ESTILO = {"iconos": "clasico", "p": {}}
+
+
+def _pe(nombre, defecto):
+    """v5.9.0: un ajuste del estilo de iconos del tema (o su valor de siempre)."""
+    v_ = ESTILO.get("p", {}).get(nombre, defecto)
+    if isinstance(defecto, (int, float)) and not isinstance(defecto, bool):
+        try:
+            return type(defecto)(v_)
+        except Exception:
+            return defecto
+    return v_
+
+
+def _rgb_pe(nombre, defecto):
+    """Color de un ajuste: «#RRGGBB» o [claro, oscuro] (elige segun el modo)."""
+    v_ = ESTILO.get("p", {}).get(nombre, defecto)
+    if isinstance(v_, (list, tuple)) and len(v_) == 2 and all(isinstance(x, str) for x in v_):
+        try:
+            import customtkinter as _ctk
+            v_ = v_[1] if _ctk.get_appearance_mode() == "Dark" else v_[0]
+        except Exception:
+            v_ = v_[0]
+    return _hex(v_) if _es_hex(v_) else _hex(defecto if isinstance(defecto, str) else "#000000")
 
 
 def _icono_negro(clave, color, T):
@@ -4324,7 +4438,7 @@ def _icono_negro(clave, color, T):
     s_ = max(s_, 0.65)
     l_ = min(max(l_, 0.55), 0.65)
     c1 = tuple(int(v * 255) for v in _cs.hls_to_rgb(h_, l_, s_))
-    c2 = tuple(int(v * 255) for v in _cs.hls_to_rgb((h_ + 0.13) % 1, min(l_ + 0.05, 0.7), s_))
+    c2 = tuple(int(v * 255) for v in _cs.hls_to_rgb((h_ + _pe("tono", 0.13)) % 1, min(l_ + 0.05, 0.7), s_))
     deg_ = Image.new("RGBA", (T, T))
     dd_ = ImageDraw.Draw(deg_)
     for i in range(2 * T):  # degradado en diagonal
@@ -4332,14 +4446,16 @@ def _icono_negro(clave, color, T):
         dd_.line([(i, 0), (0, i)], fill=tuple(int(c1[k] * (1 - t) + c2[k] * t) for k in range(3)) + (255,), width=2)
     img = Image.new("RGBA", (T, T), (0, 0, 0, 0))
     m_ = int(T * 0.04)
-    ImageDraw.Draw(img).rounded_rectangle([m_, m_, T - 1 - m_, T - 1 - m_], radius=int(T * 0.27), fill=(12, 12, 12, 255))
+    ImageDraw.Draw(img).rounded_rectangle([m_, m_, T - 1 - m_, T - 1 - m_], radius=int(T * _pe("radio", 0.27)),
+                                          fill=_rgb_pe("fondo_icono", "#0C0C0C") + (255,))
     mask = Image.new("L", (T, T), 0)
     dm_ = ImageDraw.Draw(mask)
-    dm_.rounded_rectangle([m_, m_, T - 1 - m_, T - 1 - m_], radius=int(T * 0.27), outline=255,
-                          width=max(2, int(T * 0.045)))
+    if _pe("borde", 1.0) > 0:
+        dm_.rounded_rectangle([m_, m_, T - 1 - m_, T - 1 - m_], radius=int(T * _pe("radio", 0.27)), outline=255,
+                              width=max(2, int(T * 0.045 * _pe("borde", 1.0))))
     k_ = T / 24 * 0.6
     o_ = T * 0.2
-    ancho_ = T * 0.058
+    ancho_ = T * 0.058 * _pe("trazo", 1.0)
     for tr in GLIFOS.get(clave, []):
         pts = [(o_ + x * k_, o_ + y * k_) for x, y in tr]
         if len(pts) == 2 and pts[0] == pts[1]:
@@ -4566,7 +4682,8 @@ def _icono(clave, color, tam=30, escala=4, glifo=(255, 255, 255), sin_fondo=Fals
         o_ = T * 0.04
         ancho_ = T * 0.068
         if est_ == "fluent":  # cuadrito suave del color, con el dibujo adentro
-            d.rounded_rectangle([0, 0, T - 1, T - 1], radius=int(T * 0.28), fill=tuple(glifo) + (44,))
+            d.rounded_rectangle([0, 0, T - 1, T - 1], radius=int(T * _pe("radio", 0.28)),
+                                fill=tuple(glifo) + (max(0, min(255, _pe("opacidad", 44))),))
             k_, o_ = T / 24 * 0.66, T * 0.17
             ancho_ = T * 0.062
         elif est_ == "profesional":  # trazo fino
@@ -4578,10 +4695,12 @@ def _icono(clave, color, tam=30, escala=4, glifo=(255, 255, 255), sin_fondo=Fals
                 pts = [(o_ + x * k_, o_ + y * k_) for x, y in tr]
                 if len(pts) == 2 and pts[0] == pts[1]:
                     pts[1] = (pts[1][0] + 0.1, pts[1][1])
-                dc_.line(pts, fill=tuple(glifo) + (70,), width=max(3, int(T * 0.2)), joint="curve")
+                dc_.line(pts, fill=tuple(glifo) + (max(0, min(255, _pe("brillo", 70))),), width=max(3, int(T * 0.2)),
+                         joint="curve")
             from PIL import ImageFilter as _IF
             img = Image.alpha_composite(img, capa_.filter(_IF.GaussianBlur(T * 0.06)))
             d = ImageDraw.Draw(img)
+        ancho_ *= _pe("trazo", 1.0)  # v5.9.0
         if est_ == "negro":  # trazo con degradado del color (claro arriba, vivo abajo)
             m_ = Image.new("L", (T, T), 0)
             dm_ = ImageDraw.Draw(m_)
@@ -4613,20 +4732,20 @@ def _icono(clave, color, tam=30, escala=4, glifo=(255, 255, 255), sin_fondo=Fals
     r, g, b = _hex(color)
     radio_ = 0.24
     if est_ == "fluent":  # cuadro suave (el color muy claro) y el dibujo del color
-        d.rectangle([0, 0, T, T], fill=(r, g, b, 52))
+        d.rectangle([0, 0, T, T], fill=(r, g, b, max(0, min(255, _pe("opacidad", 44) + 8))))
         glifo = (r, g, b)
         radio_ = 0.3
     elif est_ == "profesional":  # cuadro plano, esquinas mas rectas
         d.rectangle([0, 0, T, T], fill=(r, g, b, 255))
         radio_ = 0.14
     elif est_ == "negro":  # cuadro negro con borde del color y el dibujo en color vivo
-        d.rectangle([0, 0, T, T], fill=(12, 12, 12, 255))
-        d.rounded_rectangle([T * 0.02, T * 0.02, T * 0.98, T * 0.98], radius=int(T * 0.26),
+        d.rectangle([0, 0, T, T], fill=_rgb_pe("fondo_icono", "#0C0C0C") + (255,))
+        d.rounded_rectangle([T * 0.02, T * 0.02, T * 0.98, T * 0.98], radius=int(T * _pe("radio", 0.26)),
                             outline=(r, g, b, 200), width=max(2, int(T * 0.05)))
         glifo = _aclarar((r, g, b), 0.15)
         radio_ = 0.28
     elif est_ == "grafito":  # circulo grafito con el dibujo del color, aclarado
-        d.rectangle([0, 0, T, T], fill=(42, 47, 56, 255))
+        d.rectangle([0, 0, T, T], fill=_rgb_pe("fondo_icono", "#2A2F38") + (255,))
         glifo = _aclarar((r, g, b), 0.25)
         radio_ = 0.5
     else:
@@ -4635,6 +4754,8 @@ def _icono(clave, color, tam=30, escala=4, glifo=(255, 255, 255), sin_fondo=Fals
             t = y / T
             col = tuple(int(arriba[i] * (1 - t) + (r, g, b)[i] * t) for i in range(3)) + (255,)
             d.line([(0, y), (T, y)], fill=col)
+    if est_ != "negro":
+        radio_ = _pe("radio", radio_)
     mask = Image.new("L", (T, T), 0)
     ImageDraw.Draw(mask).rounded_rectangle([0, 0, T - 1, T - 1], radius=int(T * radio_), fill=255)
     from PIL import ImageChops as _IC
@@ -7269,13 +7390,19 @@ def iniciar_interfaz():
             if modo_oscuro() and c_ == "#475569":
                 c_ = "#CBD5E1"
             est_ = ESTILO.get("iconos")
-            if est_ == "profesional" and not verde_:  # v5.8.1: iconos de un solo color (azul marino)
-                c_ = "#A9BCE6" if modo_oscuro() else "#1E3A5F"
-            elif est_ == "negro" and c_ in ("#475569", "#CBD5E1"):  # v5.8.1: en Negro todo en colores
-                c_ = ["#38BDF8", "#A78BFA", "#F472B6", "#34D399", "#FBBF24", "#FB7185", "#22D3EE",
-                      "#818CF8"][sum(map(ord, glifo_)) % 8]
-            elif est_ == "grafito" and modo_oscuro():
-                c_ = "#%02X%02X%02X" % _aclarar(_hex(c_), 0.3)
+            # v5.9.0: los ajustes del tema (tienda) mandan; si no, los de siempre de cada estilo
+            mono_ = ESTILO["p"].get("mono", ["#1E3A5F", "#A9BCE6"] if est_ == "profesional" else None)
+            viva_ = ESTILO["p"].get("viva", ["#38BDF8", "#A78BFA", "#F472B6", "#34D399", "#FBBF24", "#FB7185",
+                                             "#22D3EE", "#818CF8"] if est_ == "negro" else None)
+            acl_ = _pe("aclarar_oscuro", 0.3 if est_ == "grafito" else 0.0)
+            if ESTILO["p"].get("colores", {}).get(glifo_) and _es_hex(ESTILO["p"]["colores"][glifo_]):
+                c_ = ESTILO["p"]["colores"][glifo_]  # un color propio para ese icono
+            if mono_ and not verde_:  # v5.8.1: iconos de un solo color
+                c_ = mono_[1 if modo_oscuro() else 0] if isinstance(mono_, (list, tuple)) else mono_
+            elif viva_ and c_ in ("#475569", "#CBD5E1"):  # v5.8.1: los grises, en colores vivos
+                c_ = viva_[sum(map(ord, glifo_)) % len(viva_)]
+            if acl_ and modo_oscuro() and _es_hex(c_):
+                c_ = "#%02X%02X%02X" % _aclarar(_hex(c_), acl_)
             iconos_cinta[k_] = foto_tk(_icono(glifo_, col("tarjeta"), tam_, glifo=_hex(c_), sin_fondo=True))
         return iconos_cinta[k_]
 
@@ -8396,12 +8523,21 @@ def iniciar_interfaz():
                               fg_color="transparent", hover_color=C["suave"], border_width=2,
                               border_color=C["acento"] if nombre == tema_actual else C["tarjeta"],
                               command=lambda n_=nombre: elegir_tema(n_))
-            b.grid(row=0, column=k, padx=10)
-            ctk.CTkLabel(caja_col_tema, text=nombre, font=F(12), text_color=C["texto"]).grid(row=1, column=k, pady=(4, 0))
+            b.grid(row=(k // 6) * 2, column=k % 6, padx=10, pady=(8 if k >= 6 else 0, 0))  # v5.9.0: 6 por fila
+            ctk.CTkLabel(caja_col_tema, text=nombre, font=F(12), text_color=C["texto"]).grid(
+                row=(k // 6) * 2 + 1, column=k % 6, pady=(4, 0))
             botones_color_tema[nombre] = b
         ctk.CTkLabel(t, textvariable=v_aviso_tema, font=F(11), text_color=C["texto2"], anchor="w").grid(
             row=1, column=0, sticky="w", padx=20, pady=(0, 14))
         b_reiniciar_tema = boton(t, "Reiniciar ahora", primario=True, ancho=140)
+        caja_tienda = ctk.CTkFrame(t, fg_color="transparent")  # v5.9.0
+        caja_tienda.grid(row=2, column=0, columnspan=2, sticky="ew", padx=18, pady=(0, 16))
+        b_tienda = boton(caja_tienda, "Tienda de temas", primario=True, ancho=170)
+        b_tienda.pack(side="left")
+        ctk.CTkLabel(caja_tienda, text="Temas nuevos sin actualizar PdFOL. Internet solo para verlos y bajarlos; "
+                     "los instalados funcionan sin conexión.", font=F(11), text_color=C["texto2"], anchor="w",
+                     justify="left", wraplength=520).pack(side="left", padx=(12, 0))
+        b_tienda.configure(command=lambda: abrir_tienda_temas())
 
         seccion(p, "Actualizaciones", 4)
         t = Tarjeta(p, 5)
@@ -18819,6 +18955,186 @@ def iniciar_interfaz():
         else:
             v_aviso_tema.set(f"«{nombre}» se aplica al volver a abrir PdFOL.")
             b_reiniciar_tema.grid(row=1, column=1, sticky="e", padx=(10, 16), pady=(0, 12))
+
+    # ================================================== v5.9.0: TIENDA DE TEMAS
+    tienda = {}
+
+    def abrir_tienda_temas():
+        """Lista los temas publicados (temas/indice.json en GitHub), con su vista previa; se instalan con un clic."""
+        import json as _json
+        import threading
+        import urllib.request
+        if tienda.get("ven") and tienda["ven"].winfo_exists():
+            tienda["ven"].lift()
+            tienda["ven"].focus_force()
+            return
+        ven = ctk.CTkToplevel(raiz)
+        ven.title("Tienda de temas · PdFOL")
+        ven.geometry("760x620")
+        ven.configure(fg_color=C["fondo"])
+        ven.transient(raiz)
+        tienda["ven"] = ven
+        ctk.CTkLabel(ven, text="Tienda de temas", font=F(20, "bold"), text_color=C["texto"], anchor="w").pack(
+            fill="x", padx=22, pady=(18, 0))
+        ctk.CTkLabel(ven, text="Instalá un tema y elegilo en Apariencia › Color del tema (se aplica al reiniciar).",
+                     font=F(12), text_color=C["texto2"], anchor="w").pack(fill="x", padx=22, pady=(2, 8))
+        lista = ctk.CTkScrollableFrame(ven, fg_color="transparent")
+        lista.pack(fill="both", expand=True, padx=12, pady=(0, 12))
+        v_msg = tk.StringVar(value="Buscando temas…")
+        l_msg = ctk.CTkLabel(lista, textvariable=v_msg, font=F(13), text_color=C["texto2"])
+        l_msg.pack(pady=40)
+
+        def bajar(nombre_, binario=False):
+            req = urllib.request.Request(URL_TEMAS + nombre_ + f"?v={int(time.time() // 60)}",
+                                         headers={"User-Agent": f"PdFOL/{VERSION_INTERNA}"})
+            with urllib.request.urlopen(req, timeout=12) as r:
+                b_ = r.read(3_000_000)
+            return b_ if binario else _json.loads(b_.decode("utf-8"))
+
+        def estado_de(e_):
+            nom_ = e_.get("nombre", "")
+            ins_ = TEMAS_INSTALADOS.get(nom_)
+            if ins_ and int(ins_.get("version", 1)) >= int(e_.get("version", 1)):
+                return "instalado"
+            if ins_:
+                return "actualizar"
+            if nom_ in TEMAS_DE_FABRICA:  # viene con PdFOL (version 1); una version mayor se puede bajar
+                return "incluido" if int(e_.get("version", 1)) <= 1 else "actualizar"
+            return "nuevo"
+
+        def instalar(e_, fila_):
+            def trabajo():
+                try:
+                    d_ = bajar(e_["archivo"])
+                    nombre, ent_ = tema_desde_json(d_)
+                    os.makedirs(carpeta_temas(), exist_ok=True)
+                    arch_ = os.path.join(carpeta_temas(), os.path.basename(e_["archivo"]))
+                    with open(arch_, "w", encoding="utf-8") as fh:
+                        _json.dump(d_, fh, ensure_ascii=False, indent=1)
+                    raiz.after(0, lambda: listo(nombre, ent_, d_, os.path.basename(arch_)))
+                except Exception as er:
+                    raiz.after(0, lambda er=er: fila_["v"].set(f"No se pudo instalar: {er}"))
+            fila_["v"].set("Instalando…")
+            threading.Thread(target=trabajo, daemon=True).start()
+
+            def listo(nombre, ent_, d_, arch_):
+                TEMAS[nombre] = ent_
+                TEMAS_INSTALADOS[nombre] = dict(d_, _archivo=arch_)
+                pintar_fila(e_, fila_)
+                if messagebox.askyesno(NOMBRE, f"«{nombre}» quedó instalado.\n\n¿Usarlo? Se aplica al "
+                                       "volver a abrir PdFOL.", parent=ven):
+                    almacen.datos["tema"] = nombre
+                    almacen.guardar()
+                    if messagebox.askyesno(NOMBRE, "¿Reiniciar PdFOL ahora para verlo?", parent=ven):
+                        ven.destroy()
+                        reiniciar_pdfol()
+                        return
+                    v_aviso_tema.set(f"«{nombre}» se aplica al volver a abrir PdFOL.")
+                por_armar_otra_vez("apariencia")
+
+        def quitar(e_, fila_):
+            nom_ = e_.get("nombre", "")
+            ins_ = TEMAS_INSTALADOS.get(nom_)
+            if not ins_:
+                return
+            try:
+                os.remove(os.path.join(carpeta_temas(), ins_["_archivo"]))
+            except Exception:
+                pass
+            TEMAS_INSTALADOS.pop(nom_, None)
+            if nom_ in TEMAS_DE_FABRICA:
+                TEMAS[nom_] = TEMAS_FABRICA_COPIA[nom_]
+            else:
+                TEMAS.pop(nom_, None)
+            if almacen.datos.get("tema") == nom_ and nom_ not in TEMAS:
+                almacen.datos["tema"] = "Azul gris"
+                almacen.guardar()
+            pintar_fila(e_, fila_)
+            por_armar_otra_vez("apariencia")
+
+        def pintar_fila(e_, fila_):
+            est_ = estado_de(e_)
+            ya_ = est_ in ("instalado", "incluido")
+            fila_["b"].configure(text={"instalado": "Instalado ✓", "incluido": "Incluido ✓", "actualizar": "Actualizar",
+                                       "nuevo": "Instalar"}[est_],
+                                 state="disabled" if ya_ else "normal",
+                                 fg_color=C["suave"] if ya_ else C["acento"],
+                                 text_color=C["texto2"] if ya_ else "#FFFFFF")
+            if est_ in ("nuevo", "incluido") or e_.get("nombre") not in TEMAS_INSTALADOS:
+                fila_["q"].pack_forget()
+            else:
+                fila_["q"].pack(side="right", padx=(0, 8))
+            fila_["v"].set(e_.get("descripcion", ""))
+
+        def armar(indice):
+            l_msg.destroy()
+            temas_ = [e_ for e_ in indice.get("temas", []) if isinstance(e_, dict) and e_.get("archivo")]
+            if not temas_:
+                ctk.CTkLabel(lista, text="Todavía no hay temas publicados.", font=F(13),
+                             text_color=C["texto2"]).pack(pady=40)
+                return
+            for e_ in temas_:
+                card = ctk.CTkFrame(lista, fg_color=C["tarjeta"], corner_radius=12, border_width=1,
+                                    border_color=C["borde"])
+                card.pack(fill="x", padx=8, pady=6)
+                l_img = ctk.CTkLabel(card, text="", width=300, height=40)
+                l_img.pack(fill="x", padx=12, pady=(12, 6))
+                fila = ctk.CTkFrame(card, fg_color="transparent")
+                fila.pack(fill="x", padx=12, pady=(0, 12))
+                ctk.CTkLabel(fila, text=e_.get("nombre", "?"), font=F(15, "bold"), text_color=C["texto"],
+                             anchor="w").pack(side="left")
+                minimo_ = e_.get("minimo")
+                fila_ = {"v": tk.StringVar()}
+                fila_["b"] = ctk.CTkButton(fila, text="Instalar", width=120, height=32, corner_radius=8, font=F(13),
+                                           command=lambda e_=e_, f_=fila_: instalar(e_, f_))
+                fila_["b"].pack(side="right")
+                fila_["q"] = ctk.CTkButton(fila, text="Quitar", width=80, height=32, corner_radius=8, font=F(13),
+                                           fg_color="transparent", border_width=1, border_color=C["borde"],
+                                           text_color=C["texto2"], hover_color=C["suave"],
+                                           command=lambda e_=e_, f_=fila_: quitar(e_, f_))
+                ctk.CTkLabel(card, textvariable=fila_["v"], font=F(12), text_color=C["texto2"], anchor="w",
+                             justify="left", wraplength=660).pack(fill="x", padx=14, pady=(0, 12))
+                pintar_fila(e_, fila_)
+                if minimo_ and version_tupla(minimo_) > version_tupla(VERSION_INTERNA):
+                    fila_["b"].configure(text="Necesita actualizar", state="disabled", fg_color=C["suave"],
+                                         text_color=C["texto2"])
+                    fila_["v"].set(f"Este tema necesita PdFOL {minimo_} o más nuevo: Apariencia › Buscar "
+                                   "actualizaciones.")
+                if e_.get("vista"):
+                    def vista(e_=e_, l_=l_img):
+                        try:
+                            from io import BytesIO
+                            im_ = Image.open(BytesIO(bajar(e_["vista"], binario=True))).convert("RGB")
+                            ancho_ = 690
+                            im_ = im_.resize((ancho_, max(1, int(im_.height * ancho_ / im_.width))), Image.LANCZOS)
+                            raiz.after(0, lambda: l_.winfo_exists() and l_.configure(
+                                image=ctk.CTkImage(im_, size=im_.size), height=im_.height))
+                        except Exception:
+                            pass
+                    threading.Thread(target=vista, daemon=True).start()
+
+        def cargar():
+            try:
+                ind_ = bajar("indice.json")
+                raiz.after(0, lambda: ven.winfo_exists() and armar(ind_))
+            except Exception:
+                raiz.after(0, lambda: ven.winfo_exists() and v_msg.set(
+                    "No se pudo abrir la tienda. Revisá la conexión a internet y probá de nuevo."))
+        threading.Thread(target=cargar, daemon=True).start()
+
+    def por_armar_otra_vez(nombre_):
+        """Rearma una pagina de ajustes (por ejemplo Apariencia, para que muestre los temas nuevos)."""
+        try:
+            pag_ = paginas.pop(nombre_, None)
+            if pag_ is None:
+                return  # todavia no se armo: se arma sola al abrirla
+            pag_.destroy()
+            botones_color_tema.clear()
+            por_armar[nombre_] = _armar_apariencia
+            if app.get("pagina") == nombre_:
+                mostrar_pagina(nombre_)
+        except Exception:
+            pass
 
     def reiniciar_pdfol():
         for t_ in list(pest):

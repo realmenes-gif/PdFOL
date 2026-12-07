@@ -1,3 +1,9 @@
+## PdFOL v5.9.0 · by Meneses999
+
+- **Tienda de temas** (Apariencia › Color del tema): temas nuevos sin actualizar PdFOL. Primer tema nuevo: **Océano**.
+
+**Descarga:** `PdFOL_v5.9.0_portable.zip` (sin instalar) o `PdFOL_v5.9.0_instalador.exe`.
+
 ## PdFOL v5.8.3 · by Meneses999
 
 - **Duplicar página** (cinta, Organizar, miniaturas y clic derecho en el visor).

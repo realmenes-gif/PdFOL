@@ -1,0 +1,71 @@
+{
+ "formato": 1,
+ "id": "grafito",
+ "nombre": "Grafito",
+ "version": 1,
+ "minimo": "5.9.0",
+ "autor": "Meneses999",
+ "descripcion": "Gris grafito moderno (ideal con el modo Oscuro). Íconos con un brillo suave.",
+ "solo_oscuro": false,
+ "colores": {
+  "lat_ini": [
+   "#E9EBEF",
+   "#14171C"
+  ],
+  "lat_fin": [
+   "#DADDE3",
+   "#111318"
+  ],
+  "lat_sel": [
+   "#D0D6E2",
+   "#2E3440"
+  ],
+  "fondo": [
+   "#F2F3F5",
+   "#14171C"
+  ],
+  "tarjeta": [
+   "#FFFFFF",
+   "#1E222A"
+  ],
+  "borde": [
+   "#DCDFE5",
+   "#2A2F38"
+  ],
+  "linea": [
+   "#E8EAEE",
+   "#23272F"
+  ],
+  "texto": [
+   "#1C1F24",
+   "#E6E9EF"
+  ],
+  "texto2": [
+   "#6B7280",
+   "#9AA3B2"
+  ],
+  "acento": [
+   "#3F6FD8",
+   "#5B8DEF"
+  ],
+  "acento_h": [
+   "#335FC0",
+   "#4A7BDC"
+  ],
+  "suave": [
+   "#E9ECF1",
+   "#252A33"
+  ],
+  "suave_h": [
+   "#DEE2E9",
+   "#2E3440"
+  ],
+  "campo": [
+   "#F6F7F9",
+   "#191C22"
+  ]
+ },
+ "iconos": {
+  "estilo": "grafito"
+ }
+}

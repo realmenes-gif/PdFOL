@@ -1,0 +1,79 @@
+{
+ "formato": 1,
+ "id": "profesional",
+ "nombre": "Profesional",
+ "version": 1,
+ "minimo": "5.9.0",
+ "autor": "Meneses999",
+ "descripcion": "Barra azul marino, blanco y gris neutro. Íconos de trazo fino en un solo color.",
+ "solo_oscuro": false,
+ "colores": {
+  "lat_ini": [
+   "#1E2A44",
+   "#1E2A44"
+  ],
+  "lat_fin": [
+   "#E5E7EB",
+   "#161B26"
+  ],
+  "lat_sel": [
+   "#DBE4F3",
+   "#2A3752"
+  ],
+  "fondo": [
+   "#F3F4F6",
+   "#161B26"
+  ],
+  "tarjeta": [
+   "#FFFFFF",
+   "#1E2533"
+  ],
+  "borde": [
+   "#E5E7EB",
+   "#2E3747"
+  ],
+  "linea": [
+   "#EEF0F3",
+   "#283040"
+  ],
+  "texto": [
+   "#111827",
+   "#E5E9F0"
+  ],
+  "texto2": [
+   "#6B7280",
+   "#97A1B2"
+  ],
+  "acento": [
+   "#1E40AF",
+   "#5B84E8"
+  ],
+  "acento_h": [
+   "#1E3A8A",
+   "#4A73D6"
+  ],
+  "suave": [
+   "#EEF2F7",
+   "#263042"
+  ],
+  "suave_h": [
+   "#E2E8F0",
+   "#2F3A4F"
+  ],
+  "campo": [
+   "#F9FAFB",
+   "#1A202C"
+  ],
+  "barra_txt": [
+   "#FFFFFF",
+   "#FFFFFF"
+  ]
+ },
+ "iconos": {
+  "estilo": "profesional"
+ },
+ "barra_oscura": [
+  true,
+  true
+ ]
+}
