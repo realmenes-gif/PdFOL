@@ -1,3 +1,7 @@
+## PdFOL para Android v1.8.1 · by Meneses999
+
+- Arreglado: **Ir a la página** no iba a la página escrita con algunos teclados de Android. Ahora también sirve la tecla «Ir» del teclado.
+
 ## PdFOL para Android v1.8 · by Meneses999
 
 - **Lápiz nuevo**: cada trazo es un dibujo aparte. Tocalo para elegirlo, arrastralo para moverlo y borralo con la papelera que aparece pegada al dibujo.

@@ -2,9 +2,12 @@
 // Usa pdf.js (dibujo, texto, busqueda y marcas), pdf-lib (para estampar la firma al guardar)
 // y MuPDF (para cambiar el texto del PDF; se carga solo al usarlo).
 
-const VERSION = "1.8";
+const VERSION = "1.8.1";
 const REPO = "realmenes-gif/PdFOL";
 const CAMBIOS = [
+  ["1.8.1", [
+    "Arreglado: «Ir a la página» no iba a la página escrita con algunos teclados de Android. Ahora también sirve la tecla Ir del teclado.",
+  ]],
   ["1.8", [
     "Lápiz nuevo: cada trazo es un dibujo aparte; tocalo para elegirlo, arrastralo para moverlo y borralo con la papelera que aparece al lado.",
     "Formas perfectas: al terminar de dibujar, dejá el dedo quieto medio segundo y el trazo se vuelve línea, flecha, círculo, óvalo, rectángulo, triángulo o rombo.",
@@ -1058,20 +1061,36 @@ $("z-val").onclick = (e) => {
 
 async function irAPagina() {
   const t = tabAct(); if (!t) return;
-  let v = "";
+  // v1.8.1: el numero se lee de la casilla al tocar «Ir» (en algunos teclados de Android el evento de escritura
+  // no llegaba en las casillas de tipo numero) y la tecla de accion del teclado (Ir / Enter) tambien sirve.
+  let inp = null, v = "";
+  const leer = () => { if (inp) v = inp.value; };
   const r = await dialogo({
     titulo: "Ir a la página",
     texto: `El documento tiene ${t.pdf.numPages} páginas.`,
-    html: `<input type="number" id="nro" min="1" max="${t.pdf.numPages}" inputmode="numeric" placeholder="${t.viewer.currentPageNumber}">`,
+    html: `<form id="f-nro" action="#" autocomplete="off"><input type="text" id="nro" inputmode="numeric" pattern="[0-9]*" enterkeyhint="go" maxlength="6" placeholder="${t.viewer.currentPageNumber}"></form>`,
     botones: [["no", "Cancelar"], ["ok", "Ir", true]],
     alAbrir: (d, fin) => {
-      const i = d.querySelector("#nro"); setTimeout(() => i.focus(), 50);
-      i.oninput = () => { v = i.value; };
-      i.onkeydown = (e) => { if (e.key === "Enter") fin("ok"); };
+      inp = d.querySelector("#nro"); setTimeout(() => inp.focus(), 50);
+      inp.addEventListener("input", leer);
+      inp.addEventListener("change", leer);
+      const enter = (e) => { if (e.key === "Enter" || e.keyCode === 13) { e.preventDefault(); leer(); fin("ok"); } };
+      inp.addEventListener("keydown", enter);
+      d.querySelector("#f-nro").addEventListener("submit", (e) => { e.preventDefault(); leer(); fin("ok"); });
+      // el boton «Ir»: leer antes de que se cierre el dialogo (y el teclado)
+      for (const b of d.querySelectorAll(".botones button")) b.addEventListener("pointerdown", leer, true);
     },
   });
-  const n = parseInt(v, 10);
-  if (r === "ok" && n >= 1 && n <= t.pdf.numPages) t.viewer.currentPageNumber = n;
+  leer();
+  inp?.blur();
+  const n = parseInt(String(v).replace(/\D+/g, ""), 10);
+  if (r !== "ok") return;
+  if (!(n >= 1 && n <= t.pdf.numPages)) {
+    if (String(v).trim()) aviso(`Escribí un número entre 1 y ${t.pdf.numPages}.`, 2500);
+    return;
+  }
+  t.viewer.currentPageNumber = n;
+  setTimeout(() => { if (t.viewer.currentPageNumber !== n) t.viewer.currentPageNumber = n; }, 450); // por si el teclado al cerrarse movio la vista
 }
 
 // ---------------------------------------------------------------- gestos: pellizcar, doble toque y dos dedos
