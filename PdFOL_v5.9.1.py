@@ -363,12 +363,20 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.9.0"
-VERSION_INTERNA = "5.9.0"
+VERSION = "v5.9.1"
+VERSION_INTERNA = "5.9.1"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.9.1", [
+        "Nuevo (opcional, en Apariencia › Actualizaciones): «Descargar las actualizaciones solas» (en segundo plano, "
+        "sin interrumpir) e «Instalarlas solas al cerrar PdFOL».",
+        "Al reiniciar (para actualizar o por el tema), cada documento con cambios pregunta si se guarda, y al volver "
+        "se abren de nuevo los documentos que estaban abiertos, en la página en que quedaron. Si no había ninguno, "
+        "PdFOL abre normal en Inicio.",
+        "Arreglado: en Apariencia (Ayuda) aparecía el cuadro «Proceso» al costado.",
+    ]),
     ("v5.9.0", [
         "Nuevo: Tienda de temas (Apariencia › Color del tema › Tienda de temas). Los temas se bajan de internet y "
         "se instalan sin actualizar PdFOL; los instalados funcionan sin conexión. Se pueden quitar.",
@@ -3904,7 +3912,7 @@ def descargar_actualizacion(info, carpeta, progreso=None, cancelar=None):
     raise ValueError(f"El zip no trae {EXE_PORTABLE}.")
 
 
-def lanzar_actualizador(nuevo, carpeta_tmp):
+def lanzar_actualizador(nuevo, carpeta_tmp, abrir=True):
     """v5.6.4: la actualizacion la instala el PdFOL NUEVO (el que se bajo, desde la carpeta temporal): espera a que
     este se cierre, reemplaza los archivos con reintentos, deja un registro y abre la version nueva. Antes lo hacia un
     .cmd que en algunas PC con Windows 11 (usuario con tildes o ñ, archivos ocupados) no copiaba nada y volvia a
@@ -3912,11 +3920,12 @@ def lanzar_actualizador(nuevo, carpeta_tmp):
     import subprocess
     app_dir = os.path.dirname(sys.executable)
     exe_n = os.path.join(nuevo, EXE_PORTABLE)
-    subprocess.Popen([exe_n, "--pdfol-instalar", app_dir, str(os.getpid())], cwd=nuevo, close_fds=True,
+    subprocess.Popen([exe_n, "--pdfol-instalar", app_dir, str(os.getpid())] + ([] if abrir else ["--pdfol-no-abrir"]),
+                     cwd=nuevo, close_fds=True,
                      creationflags=0x00000008 | 0x00000200)  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
 
 
-def instalar_actualizacion(app_dir, pid_viejo):
+def instalar_actualizacion(app_dir, pid_viejo, abrir=True):
     """v5.6.4: corre desde la carpeta de la version nueva. Copia todo a app_dir y abre PdFOL."""
     import subprocess
     import tempfile
@@ -3992,10 +4001,11 @@ def instalar_actualizacion(app_dir, pid_viejo):
                       f"Detalle: {log_}", "PdFOL · actualización", 0x30)
         except Exception:
             pass
-    try:  # 4) abrir la version (nueva) instalada
-        subprocess.Popen([exe_], cwd=app_dir, close_fds=True, creationflags=0x00000008 | 0x00000200)
-    except Exception as e:
-        anotar(f"abrir: {e}")
+    if abrir:  # 4) abrir la version (nueva) instalada (v5.9.1: no, si se instalo al cerrar PdFOL)
+        try:
+            subprocess.Popen([exe_], cwd=app_dir, close_fds=True, creationflags=0x00000008 | 0x00000200)
+        except Exception as e:
+            anotar(f"abrir: {e}")
     os._exit(0)
 
 
@@ -8549,6 +8559,28 @@ def iniciar_interfaz():
         t.fila("Programa para los PDF", b_pdf_def,
                "Que Windows abra los PDF con PdFOL (doble clic en un PDF). Disponible en la versión instalada."
                if not es_instalado() else "Que Windows abra los PDF con PdFOL al hacer doble clic en un PDF.")
+        # v5.9.1: actualizacion automatica (las dos opcionales)
+        v_act_bajar = tk.BooleanVar(value=bool(almacen.datos.get("act_bajar")))
+        v_act_inst = tk.BooleanVar(value=bool(almacen.datos.get("act_instalar")))
+
+        def guardar_act_auto(*_):
+            almacen.datos["act_bajar"] = bool(v_act_bajar.get())
+            almacen.datos["act_instalar"] = bool(v_act_inst.get()) and bool(v_act_bajar.get())
+            if not v_act_bajar.get() and v_act_inst.get():
+                v_act_inst.set(False)
+            almacen.guardar()
+            if almacen.datos["act_instalar"] and act.get("nuevo"):
+                act["al_cerrar"] = True
+            elif not almacen.datos["act_instalar"]:
+                act["al_cerrar"] = False
+        t.fila("Descargar las actualizaciones solas", switch(t, v_act_bajar),
+               "Cuando hay una versión nueva, se baja en segundo plano sin interrumpir. Después te avisa.")
+        t.fila("Instalarlas solas al cerrar PdFOL", switch(t, v_act_inst),
+               "La versión descargada se instala cuando cerrás PdFOL; la próxima vez ya abre la nueva. "
+               "Necesita «Descargar las actualizaciones solas».")
+        v_act_bajar.trace_add("write", guardar_act_auto)
+        v_act_inst.trace_add("write", lambda *_: (v_act_bajar.set(True) if v_act_inst.get() and not v_act_bajar.get()
+                                                  else guardar_act_auto()))
         b_buscar_act.configure(command=lambda: buscar_actualizacion(manual=True))
         b_reiniciar_tema.configure(command=reiniciar_pdfol)
         b_pdf_def.configure(command=abrir_siempre_con_pdfol)
@@ -10920,6 +10952,11 @@ def iniciar_interfaz():
             return
         if t_.get("pag", 0) != 0:
             return  # ya se movio solo
+        if t_.pop("ult_sin_preguntar", False):  # v5.9.1: tras reiniciar, vuelve donde estaba sin preguntar
+            if v_.t is t_:
+                v_.ir_pos(u_[0], u_[1])
+                v_.pedir()
+            return
         if messagebox.askyesno(NOMBRE, f"La última vez quedaste en la página {u_[0] + 1} de {n_}.\n\n"
                                        "¿Querés abrir el documento ahí?", parent=raiz):
             if t_ in pest and v_.t is t_:
@@ -13641,7 +13678,8 @@ def iniciar_interfaz():
         en_visor = app["pagina"] == "visor"
         t_ = pest_activa()
         v_doc_nom.set(t_["nombre"] if t_ else "Ningún documento abierto")
-        con_proceso = ((not en_visor) or app.get("panel") in ("aplanar", "foliar", "comprimir")
+        # v5.9.1: solo donde hay algo que procesar (en Apariencia, Perfiles o Propiedades no va)
+        con_proceso = (app["pagina"] == "organizar" or app.get("panel") in ("aplanar", "foliar", "comprimir")
                        or app.get("ocupado"))  # v5.4.2: trabajando, siempre a la vista (con su «Cancelar»)
         if app["pagina"] == "organizar":
             caja_opc_org.grid(row=1, column=0, sticky="ew", padx=10, pady=(0, 4))
@@ -18895,12 +18933,18 @@ def iniciar_interfaz():
                         ("Más tarde", franja_ocultar, False)])
 
     def empezar_actualizacion():
+        if act.get("nuevo"):  # v5.9.1: ya esta bajada (sola): solo falta reiniciar
+            reiniciar_para_actualizar()
+            return
         if not getattr(sys, "frozen", False):
             messagebox.showinfo(NOMBRE, "La actualización automática funciona en el programa portable (PdFOL.exe).\n\n"
                                         "Estás usando el .py: bajá la versión nueva desde «Ver cambios».")
             return
         app_dir = os.path.dirname(sys.executable)
         if not carpeta_escribible(app_dir):
+            if act.pop("silenciosa", False):  # bajando sola: no se puede: se ofrece como siempre
+                ofrecer_version(act["info"])
+                return
             messagebox.showerror(NOMBRE, f"No se puede escribir en la carpeta del programa:\n{app_dir}\n\n"
                                          "Copiá la carpeta de PdFOL a un lugar tuyo (Documentos, Escritorio o una USB) "
                                          "y actualizá desde ahí.")
@@ -18909,7 +18953,8 @@ def iniciar_interfaz():
         act["tmp"] = tempfile.mkdtemp(prefix="PdFOL_actualizacion_")
         act["bajando"] = True
         act["cancelar"].clear()
-        franja_mostrar(f"Descargando PdFOL {act['info']['tag']}…", [("Cancelar", lambda: act["cancelar"].set(), False)])
+        if not act.get("silenciosa"):
+            franja_mostrar(f"Descargando PdFOL {act['info']['tag']}…", [("Cancelar", lambda: act["cancelar"].set(), False)])
         info = act["info"]
 
         def hilo():
@@ -18923,18 +18968,64 @@ def iniciar_interfaz():
                 eventos.put(("act_error", str(e)))
         threading.Thread(target=hilo, daemon=True).start()
 
-    def reiniciar_para_actualizar():
+    def preparar_reinicio():
+        """v5.9.1: antes de reiniciar (actualizar, tema): cada documento con cambios pregunta si se guarda, y se
+        recuerda lo que estaba abierto (con su pagina) para abrirlo de nuevo al volver."""
+        if vis.get("ined"):
+            ined_terminar(True)
+        for t_ in list(pest):
+            if not confirmar_cierre(t_):
+                return False
+        if n_resaltes() and not preguntar_resaltes(None, "salir"):
+            return False
+        act_ = pest_activa()
+        lista_ = []
+        for t_ in pest:
+            recordar_ultima_pag(t_)
+            if os.path.isfile(t_["ruta"]) and not t_.get("bloqueada"):  # las bloqueadas ya vuelven solas
+                lista_.append(t_["ruta"])
+        almacen.datos["reabrir"] = {"rutas": lista_, "activa": act_["ruta"] if act_ else None}
+        guardar_bloqueadas()
+        almacen.guardar()
+        return True
+
+    def reabrir_tras_reinicio():
+        """v5.9.1: abre lo que estaba abierto antes de reiniciar, cada uno en la pagina en que quedo (sin
+        preguntar). Si no habia nada, PdFOL abre normal (en Inicio)."""
+        r_ = almacen.datos.pop("reabrir", None)
+        if not r_:
+            return
+        almacen.guardar()
+        for ruta_ in r_.get("rutas") or []:
+            if not os.path.isfile(ruta_) or any(os.path.normcase(x["ruta"]) == os.path.normcase(ruta_) for x in pest):
+                continue
+            try:
+                abrir_pestana(ruta_)
+                t_ = next((x for x in pest if os.path.normcase(x["ruta"]) == os.path.normcase(ruta_)), None)
+                if t_:
+                    t_["ult_sin_preguntar"] = True
+            except Exception:
+                pass
+        for t_ in pest:  # las bloqueadas tambien vuelven a su pagina
+            t_["ult_sin_preguntar"] = True
+        act_ = r_.get("activa")
+        if act_:
+            i_ = next((i for i, x in enumerate(pest) if os.path.normcase(x["ruta"]) == os.path.normcase(act_)), None)
+            if i_ is not None:
+                raiz.after(300, lambda: activar_pestana(i_) if i_ < len(pest) else None)
+        dibujar_pestanas()
+
+    def reiniciar_para_actualizar(al_cerrar_=False):
         avisos = []
-        if pest:
-            avisos.append(f"Se van a cerrar las {len(pest)} pestaña(s) abiertas.")
+        if pest and not al_cerrar_:
+            avisos.append(f"Se van a cerrar las {len(pest)} pestaña(s) abiertas (vuelven a abrirse después).")
         if app["ocupado"] or imp["proc"] is not None:
             messagebox.showinfo(NOMBRE, "Esperá a que termine el proceso o la impresión, y después reiniciá.")
             return
         if avisos and not messagebox.askyesno(NOMBRE, "\n".join(avisos) + "\n\n¿Reiniciar ahora para actualizar?"):
             return
-        for t_ in list(pest):
-            if not confirmar_cierre(t_):
-                return
+        if not preparar_reinicio():
+            return
         try:
             lanzar_actualizador(act["nuevo"], act["tmp"])
         except Exception as e:
@@ -19137,9 +19228,8 @@ def iniciar_interfaz():
             pass
 
     def reiniciar_pdfol():
-        for t_ in list(pest):
-            if not confirmar_cierre(t_):
-                return
+        if not preparar_reinicio():
+            return
         import subprocess
         try:  # se suelta la «instancia unica» antes, asi el nuevo PdFOL no se la pasa a este
             if instancia not in (None, False):
@@ -20168,7 +20258,13 @@ def iniciar_interfaz():
                     raiz.after(120, redibujar_todo)  # v2.5: si estaba minimizado, que no quede la hoja anterior
                 elif tipo == "version":
                     _, info_, manual_ = ev
-                    if hay_version_nueva(info_):
+                    if hay_version_nueva(info_) and not manual_ and almacen.datos.get("act_bajar") \
+                            and getattr(sys, "frozen", False) and not act.get("bajando") and not act.get("nuevo"):
+                        act["info"] = info_  # v5.9.1: se baja sola, sin molestar
+                        app["hay_nueva"] = True
+                        act["silenciosa"] = True
+                        empezar_actualizacion()
+                    elif hay_version_nueva(info_):
                         ofrecer_version(info_)
                         if manual_:
                             v_estado.set(f"Hay una versión nueva: {info_['tag']}.")
@@ -20184,18 +20280,34 @@ def iniciar_interfaz():
                     _, h_, t_ = ev
                     pct_ = int(h_ * 100 / t_) if t_ else 0
                     v_franja.set(f"Descargando PdFOL {act['info']['tag']}… {pct_} %  ({h_ / 1048576:.1f} MB)")
-                    if not app["ocupado"] and imp["proc"] is None:
+                    if act.get("silenciosa"):
+                        pass  # v5.9.1: bajando sola: sin barra ni avisos
+                    elif not app["ocupado"] and imp["proc"] is None:
                         barra.set(h_ / t_ if t_ else 0)
                         v_estado.set(f"Descargando la actualización… {pct_} %")
                 elif tipo == "act_listo":
                     act["nuevo"], act["bajando"] = ev[1], False
-                    if not app["ocupado"]:
+                    if not app["ocupado"] and not act.get("silenciosa"):
                         barra.set(1)
                         v_estado.set("Actualización descargada y comprobada (SHA256).")
-                    franja_mostrar(f"PdFOL {act['info']['tag']} está listo para instalarse.",
-                                   [("Reiniciar ahora", reiniciar_para_actualizar, True), ("Después", franja_ocultar, False)])
+                    if almacen.datos.get("act_instalar"):  # v5.9.1: se instala sola al cerrar PdFOL
+                        act["al_cerrar"] = True
+                        franja_mostrar(f"PdFOL {act['info']['tag']} se instalará al cerrar el programa.",
+                                       [("Ver cambios", ver_cambios, False),
+                                        ("Reiniciar ahora", reiniciar_para_actualizar, True),
+                                        ("Entendido", franja_ocultar, False)])
+                    else:
+                        franja_mostrar(f"PdFOL {act['info']['tag']} está listo para instalarse.",
+                                       [("Ver cambios", ver_cambios, False),
+                                        ("Reiniciar ahora", reiniciar_para_actualizar, True),
+                                        ("Después", franja_ocultar, False)])
+                    act["silenciosa"] = False
                 elif tipo == "act_error":
                     act["bajando"] = False
+                    if act.pop("silenciosa", False):  # bajando sola: si falla, se ofrece como siempre
+                        if act.get("info"):
+                            ofrecer_version(act["info"])
+                        continue
                     franja_ocultar()
                     if ev[1] is None:
                         v_estado.set("Descarga cancelada. Seguís con tu versión.")
@@ -20336,6 +20448,11 @@ def iniciar_interfaz():
         app["cerrando"] = True
         for t_ in list(pest):  # v5.5.4: en que pagina quedo cada uno
             recordar_ultima_pag(t_)
+        if act.get("al_cerrar") and act.get("nuevo"):  # v5.9.1: instalar la actualizacion bajada, sin volver a abrir
+            try:
+                lanzar_actualizador(act["nuevo"], act["tmp"], abrir=False)
+            except Exception:
+                pass
         try:  # recordar si quedo maximizada o en otro tamano
             maxi = raiz.state() == "zoomed" or (os.name != "nt" and bool(raiz.attributes("-zoomed")))
             if app.get("completa") or raiz.state() == "iconic":
@@ -20567,6 +20684,8 @@ def iniciar_interfaz():
                 except Exception:
                     pass
         dibujar_pestanas()
+    if not VENTANA_EXTRA:
+        reabrir_tras_reinicio()  # v5.9.1
     pag_n = arg_valor("--pdfol-pagina")
     if pag_n is not None:
         app["sin_preg_ult"] = True  # v5.7.1: ventana aparte: abre en la pagina que se estaba viendo
@@ -20744,7 +20863,7 @@ if __name__ == "__main__":
         crear_imagen_inicio(args[args.index("--pdfol-crear-splash") + 1])
     elif "--pdfol-instalar" in args:  # v5.6.4: el PdFOL nuevo se instala solo
         k_ = args.index("--pdfol-instalar")
-        instalar_actualizacion(args[k_ + 1], args[k_ + 2])
+        instalar_actualizacion(args[k_ + 1], args[k_ + 2], abrir="--pdfol-no-abrir" not in args)
     elif any(x.startswith("--") and not x.startswith("--pdfol-") for x in args):  # v5.7.1: --pdfol-ventana etc.
         modo_consola(args)
     else:

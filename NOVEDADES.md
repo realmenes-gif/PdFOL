@@ -1,3 +1,11 @@
+## PdFOL v5.9.1 · by Meneses999
+
+- **Actualización automática** (opcional): descargar sola y/o instalar sola al cerrar PdFOL.
+- Al reiniciar: pregunta si guardar y **vuelve a abrir los documentos** que tenías, en su página.
+- Arreglado: el cuadro «Proceso» ya no aparece en Apariencia.
+
+**Descarga:** `PdFOL_v5.9.1_portable.zip` (sin instalar) o `PdFOL_v5.9.1_instalador.exe`.
+
 ## PdFOL v5.9.0 · by Meneses999
 
 - **Tienda de temas** (Apariencia › Color del tema): temas nuevos sin actualizar PdFOL. Primer tema nuevo: **Océano**.
