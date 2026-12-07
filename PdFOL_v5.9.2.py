@@ -363,12 +363,17 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.9.1"
-VERSION_INTERNA = "5.9.1"
+VERSION = "v5.9.2"
+VERSION_INTERNA = "5.9.2"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.9.2", [
+        "Nuevo: Dividir documento (Inicio y Documento › Páginas, menú Archivo y Todas las herramientas): parte el "
+        "PDF en varios archivos cada N páginas, por rangos (1-5, 6-12, 13: cada grupo un archivo), una por página o "
+        "por marcadores (cada capítulo un archivo). Avisa cuántos archivos salen antes de dividir.",
+    ]),
     ("v5.9.1", [
         "Nuevo (opcional, en Apariencia › Actualizaciones): «Descargar las actualizaciones solas» (en segundo plano, "
         "sin interrumpir) e «Instalarlas solas al cerrar PdFOL».",
@@ -1295,6 +1300,17 @@ def fmt_tiempo(seg):
     m, s = divmod(seg, 60)
     h, m = divmod(m, 60)
     return f"{h} h {m:02d} min" if h else (f"{m} min {s:02d} s" if m else f"{s} s")
+
+
+def _tramos(pags):
+    """v5.9.2: [0,1,2,5,6] -> [(0,2),(5,6)] (para copiar paginas seguidas de una vez)."""
+    out = []
+    for p_ in pags:
+        if out and p_ == out[-1][1] + 1:
+            out[-1] = (out[-1][0], p_)
+        else:
+            out.append((p_, p_))
+    return out
 
 
 def parsear_paginas(texto, n):
@@ -4594,6 +4610,8 @@ GLIFOS = {
     "imagen_g": [_rect(3.5, 4.5, 20.5, 19.5), _arco(8.5, 9.5, 1.8, 0, 360, 12), [(3.5, 17), (9, 12), (13, 15.5),
                                                                                 (16, 13), (20.5, 17)]],
     "extraer": [[(14, 7), (14, 3), (4, 3), (4, 21), (14, 21), (14, 17)], [(9, 12), (21, 12)], [(17, 8), (21, 12), (17, 16)]],
+    "dividir": [[(4, 3), (20, 3), (20, 9), (4, 9), (4, 3)], [(4, 15), (20, 15), (20, 21), (4, 21), (4, 15)],
+                [(3, 12), (5, 12)], [(8, 12), (10, 12)], [(14, 12), (16, 12)], [(19, 12), (21, 12)]],  # v5.9.2
     "duplicar": [[(9, 7), (20, 7), (20, 21), (9, 21), (9, 7)], [(5, 17), (5, 3), (16, 3)], [(14.5, 11), (14.5, 17)],
                  [(11.5, 14), (17.5, 14)]],  # v5.8.3
     "hoja_blanca": [[(14, 3), (5, 3), (5, 21), (19, 21), (19, 8), (14, 3)], [(14, 3), (14, 8), (19, 8)],
@@ -7282,7 +7300,7 @@ def iniciar_interfaz():
     app["cinta"] = "Inicio"
     iconos_cinta = {}
     COLOR_ICONO = {c_: col_ for c_, _t, col_, *_r in ICONOS}
-    COLOR_ICONO.update(resaltar="#EAB308", cambiar="#0284C7", agregar="#0284C7")
+    COLOR_ICONO.update(resaltar="#EAB308", cambiar="#0284C7", agregar="#0284C7", dividir="#F97316")
     v_pag_bar = tk.StringVar(value="")
     e_pag_bar = ctk.CTkEntry(cinta, textvariable=v_pag_bar, width=42, height=26, corner_radius=6, font=F(12),
                              bg_color=C["tarjeta"],  # v5.8.3: sin esquinas blancas (tema Negro)
@@ -7374,7 +7392,7 @@ def iniciar_interfaz():
                    "firmar": "#7C3AED", "organizar_g": "#06B6D4", "extraer": "#2563EB", "unir": "#0891B2", "hoja_blanca": "#10B981",
                    "girar_izq": "#475569", "girar_der": "#475569", "eliminar": "#DC2626", "comparar": "#0D9488",
                    "aplanar": "#8B5CF6", "foliar": "#F59E0B", "comprimir": "#10B981", "word": "#2B579A",
-                   "excel": "#217346", "imagen_g": "#D97706", "marcar_g": "#EF4444", "flecha_sig": "#EF4444", "duplicar": "#0EA5E9", "flecha_ant": "#EF4444", "pagina": "#3B82F6", "perfil": "#EC4899", "apariencia": "#64748B",
+                   "excel": "#217346", "imagen_g": "#D97706", "marcar_g": "#EF4444", "flecha_sig": "#EF4444", "duplicar": "#0EA5E9", "dividir": "#F97316", "flecha_ant": "#EF4444", "pagina": "#3B82F6", "perfil": "#EC4899", "apariencia": "#64748B",
                    "ayuda": "#2563EB", "acerca": "#475569", "novedades": "#F59E0B", "actualizar": "#16A34A",
                    "ancho": "#475569", "una": "#475569", "continua": "#475569", "dos": "#475569",
                    "completa": "#475569", "miniaturas": "#475569", "marcadores": "#475569", "zoom_mas": "#475569",
@@ -7506,6 +7524,9 @@ def iniciar_interfaz():
                                  ("duplicar", "Duplicar página", "duplicar", lambda: duplicar_paginas(), False, "g",
                                   "Una copia de la página que estás viendo (o de las elegidas en Organizar), justo "
                                   "después"),
+                                 ("dividir", "Dividir documento", "dividir", lambda: dividir_documento(), False, "g",
+                                  "Partir el PDF en varios: cada N páginas, por rangos, una por página o por "
+                                  "marcadores"),
                                  ("unir", "Unir PDFs", "unir", lambda: cinta_unir(), False, "g",
                                   "Juntar varios PDF en uno"),
                                  ("girar_izq", "Girar izq.", "girar_izq", lambda: menu_girar(-90), False, "p",
@@ -7539,6 +7560,9 @@ def iniciar_interfaz():
                                  ("duplicar", "Duplicar página", "duplicar", lambda: duplicar_paginas(), False, "g",
                                   "Una copia de la página que estás viendo (o de las elegidas en Organizar), justo "
                                   "después"),
+                                 ("dividir", "Dividir documento", "dividir", lambda: dividir_documento(), False, "g",
+                                  "Partir el PDF en varios: cada N páginas, por rangos, una por página o por "
+                                  "marcadores"),
                                  ("unir", "Unir PDFs", "unir", lambda: cinta_unir(), False, "g",
                                   "Juntar varios PDF en uno")]),
                     ("Procesar", [("foliar", "Foliar", "foliar", lambda: cinta_panel("foliar"), panel == "foliar",
@@ -7585,6 +7609,7 @@ def iniciar_interfaz():
         m_.add_command(label="Imprimir…", acelerador="Ctrl+P", command=lambda: abrir_imprimir())
         m_.add_separator()
         m_.add_command(label="Extraer páginas a un PDF nuevo", acelerador="Ctrl+E", command=extraer_desde_visor)
+        m_.add_command(label="Dividir documento…", command=lambda: dividir_documento(), punto="#F97316")  # v5.9.2
         m_.add_command(label="Convertir a Word", command=lambda: convertir_documento("word"), punto="#2B579A")
         m_.add_command(label="Convertir a Excel", command=lambda: convertir_documento("excel"), punto="#217346")
         m_.add_command(label="Convertir páginas a imagen…", command=convertir_a_imagen, punto="#D97706")
@@ -9320,6 +9345,193 @@ def iniciar_interfaz():
         cv_.create_polygon(x_ - w_, y_, x_, y_, x_, y_ + h_, x_ - w_ / 2, y_ + h_ - 7 * tam_, x_ - w_, y_ + h_,
                            fill=color_, outline="", tags="marca_pag")
 
+    def dividir_documento(*_):
+        """v5.9.2: parte el PDF en varios archivos: cada N paginas, por rangos (cada grupo un archivo), una por
+        pagina o por marcadores (cada capitulo un archivo). Los archivos van a la carpeta que se elija."""
+        import re as _re
+        t_ = pest_activa()
+        if not t_:
+            v_estado.set("Abrí el PDF que querés dividir.")
+            return
+        ruta_ = t_["ruta"]
+        try:
+            with fitz.open(ruta_) as d_:
+                n_tot = d_.page_count
+                toc_ = [(nv_, tit_, pg_) for nv_, tit_, pg_, *_r in d_.get_toc(simple=False) if nv_ == 1 and pg_ >= 1]
+        except Exception as e:
+            v_estado.set(f"No se pudo leer el PDF: {e}")
+            return
+        if n_tot < 2:
+            v_estado.set("El documento tiene una sola página: no hay nada que dividir.")
+            return
+        pref_ = almacen.datos.get("dividir") or {}
+        w = ctk.CTkToplevel(raiz)
+        w.title("Dividir documento")
+        w.configure(fg_color=C["fondo"])
+        w.resizable(False, False)
+        w.transient(raiz)
+        cuerpo_ = ctk.CTkFrame(w, fg_color=C["tarjeta"], corner_radius=12, border_width=1, border_color=C["borde"])
+        cuerpo_.pack(fill="both", padx=18, pady=(18, 8))
+        ctk.CTkLabel(cuerpo_, text="Dividir documento", font=F(16, "bold"), text_color=C["texto"]).grid(
+            row=0, column=0, columnspan=2, sticky="w", padx=16, pady=(14, 2))
+        ctk.CTkLabel(cuerpo_, text=f"{t_['nombre']} · {n_tot} páginas", font=F(12), text_color=C["texto2"]).grid(
+            row=1, column=0, columnspan=2, sticky="w", padx=16, pady=(0, 8))
+        MODOS_ = ["Cada N páginas", "Por rangos", "Una por página"] + (["Por marcadores"] if toc_ else [])
+        v_m = tk.StringVar(value=pref_.get("modo") if pref_.get("modo") in MODOS_ else "Cada N páginas")
+        v_n = tk.StringVar(value=str(pref_.get("n", 10)))
+        mitad_ = (n_tot + 1) // 2
+        v_r = tk.StringVar(value=f"1-{mitad_}, {mitad_ + 1}-{n_tot}")
+        ctk.CTkLabel(cuerpo_, text="Cómo", font=F(13), text_color=C["texto"]).grid(row=2, column=0, sticky="w",
+                                                                                padx=(16, 12), pady=6)
+        menu(cuerpo_, MODOS_, v_m, 200, cmd=lambda _v: refrescar_()).grid(row=2, column=1, sticky="w", padx=(0, 16),
+                                                                         pady=6)
+        l_dato = ctk.CTkLabel(cuerpo_, text="", font=F(13), text_color=C["texto"])
+        l_dato.grid(row=3, column=0, sticky="w", padx=(16, 12), pady=6)
+        e_n = entrada(cuerpo_, v_n, 80)
+        e_r = entrada(cuerpo_, v_r, 260, placeholder_text="ej. 1-5, 6-12, 13")
+        v_info = tk.StringVar(value="")
+        ctk.CTkLabel(cuerpo_, textvariable=v_info, font=F(11), text_color=C["texto2"], justify="left",
+                     wraplength=400).grid(row=4, column=0, columnspan=2, sticky="w", padx=16, pady=(4, 6))
+        if tiene_cambios(t_):
+            ctk.CTkLabel(cuerpo_, text="Tenés cambios sin guardar: se divide el PDF como está guardado. "
+                                       "Guardá antes si querés incluirlos.", font=F(11), text_color="#D97706",
+                         justify="left", wraplength=400).grid(row=5, column=0, columnspan=2, sticky="w", padx=16,
+                                                              pady=(0, 6))
+        ctk.CTkLabel(cuerpo_, text="", height=6).grid(row=6, column=0)
+
+        def partes_():
+            """Lista de (nombre, [paginas 0-based]) o un texto con el problema."""
+            m_ = v_m.get()
+            if m_ == "Cada N páginas":
+                try:
+                    k_ = int(v_n.get())
+                except ValueError:
+                    return "Escribí cada cuántas páginas (un número)."
+                if k_ < 1 or k_ >= n_tot:
+                    return f"Escribí un número entre 1 y {n_tot - 1}."
+                return [(f"pág. {a + 1}-{min(a + k_, n_tot)}" if k_ > 1 else f"pág. {a + 1}",
+                         list(range(a, min(a + k_, n_tot)))) for a in range(0, n_tot, k_)]
+            if m_ == "Una por página":
+                return [(f"pág. {i + 1}", [i]) for i in range(n_tot)]
+            if m_ == "Por marcadores":
+                out_ = []
+                pags_ = [pg_ - 1 for _n, _t, pg_ in toc_]
+                if pags_ and pags_[0] > 0:
+                    out_.append(("inicio", list(range(0, pags_[0]))))
+                for k_, (_n, tit_, pg_) in enumerate(toc_):
+                    fin_ = pags_[k_ + 1] if k_ + 1 < len(pags_) else n_tot
+                    if fin_ > pg_ - 1:
+                        out_.append((tit_, list(range(pg_ - 1, fin_))))
+                return out_
+            out_ = []  # por rangos: cada grupo separado por coma o punto y coma es un archivo
+            for g_ in _re.split(r"[;,]", v_r.get()):
+                g_ = g_.strip()
+                if not g_:
+                    continue
+                try:
+                    ps_ = sorted(parsear_paginas(g_, n_tot))
+                except ValueError:
+                    return f"No entiendo «{g_}». Escribí rangos como 1-5, 6-12, 13."
+                if not ps_:
+                    return f"«{g_}» no tiene páginas del documento (tiene {n_tot})."
+                out_.append((f"pág. {g_.replace(' ', '')}", ps_))
+            return out_ or "Escribí los rangos, por ejemplo 1-5, 6-12, 13."
+
+        def refrescar_():
+            m_ = v_m.get()
+            e_n.grid_remove()
+            e_r.grid_remove()
+            if m_ == "Cada N páginas":
+                l_dato.configure(text="Páginas por archivo")
+                e_n.grid(row=3, column=1, sticky="w", padx=(0, 16), pady=6)
+            elif m_ == "Por rangos":
+                l_dato.configure(text="Rangos")
+                e_r.grid(row=3, column=1, sticky="w", padx=(0, 16), pady=6)
+            else:
+                l_dato.configure(text="")
+            p_ = partes_()
+            if isinstance(p_, str):
+                v_info.set(p_)
+                return
+            ej_ = ", ".join(n__ for n__, _p in p_[:3]) + ("…" if len(p_) > 3 else "")
+            v_info.set(f"Se crean {len(p_)} archivo(s): {ej_}" +
+                       (" · Cada capítulo del índice (marcadores) es un archivo." if m_ == "Por marcadores" else ""))
+        for v__ in (v_n, v_r):
+            v__.trace_add("write", lambda *_: refrescar_())
+        refrescar_()
+        pie_ = ctk.CTkFrame(w, fg_color="transparent")
+        pie_.pack(fill="x", padx=18, pady=(4, 16))
+
+        def nombre_libre(carpeta_, base_):
+            limpio_ = _re.sub(r"\s+", " ", _re.sub(r'[\\/:*?"<>|]+', " ", base_)).strip()[:120] or "parte"
+            r_ = os.path.join(carpeta_, limpio_ + ".pdf")
+            k_ = 2
+            while os.path.exists(r_):
+                r_ = os.path.join(carpeta_, f"{limpio_} ({k_}).pdf")
+                k_ += 1
+            return r_
+
+        def dividir_():
+            p_ = partes_()
+            if isinstance(p_, str):
+                v_info.set(p_)
+                return
+            carpeta_ = filedialog.askdirectory(title="Carpeta donde guardar las partes",
+                                               initialdir=os.path.dirname(ruta_), parent=w)
+            if not carpeta_:
+                return
+            almacen.datos["dividir"] = {"modo": v_m.get(), "n": v_n.get()}
+            almacen.guardar()
+            w.destroy()
+            base_ = os.path.splitext(os.path.basename(ruta_))[0]
+            est_ = {"n": 0, "tot": len(p_), "res": [], "error": None}
+            ev_ = threading.Event()
+
+            def trabajo():
+                try:
+                    with fitz.open(ruta_) as src_:
+                        for nom_, pags_ in p_:
+                            if ev_.is_set():
+                                return
+                            with fitz.open() as d2_:
+                                for a_, b_ in _tramos(pags_):
+                                    d2_.insert_pdf(src_, from_page=a_, to_page=b_)
+                                dest_ = nombre_libre(carpeta_, f"{base_} - {nom_}")
+                                d2_.save(dest_, garbage=3, deflate=True)
+                            est_["res"].append(dest_)
+                            est_["n"] += 1
+                except Exception as e__:
+                    est_["error"] = str(e__)
+            proceso_mostrar("Dividiendo el documento…", ev_.set)
+
+            def esperar():
+                if th_.is_alive():
+                    v_estado.set(f"Dividiendo… {est_['n']} de {est_['tot']}")
+                    proceso_texto(f"Dividiendo… {est_['n']} de {est_['tot']}")
+                    raiz.after(150, esperar)
+                    return
+                proceso_fin()
+                if ev_.is_set():
+                    v_estado.set(f"Cancelado: quedaron {len(est_['res'])} archivo(s) en «{carpeta_}».")
+                    return
+                if est_["error"]:
+                    v_estado.set("No se pudo dividir: " + est_["error"])
+                    return
+                v_estado.set(f"Listo: el documento quedó en {len(est_['res'])} archivo(s) en «{carpeta_}».")
+                try:
+                    if os.name == "nt":
+                        os.startfile(carpeta_)
+                except Exception:
+                    pass
+            th_ = threading.Thread(target=trabajo, daemon=True)
+            th_.start()
+            raiz.after(150, esperar)
+        boton(pie_, "Dividir", primario=True, ancho=120, command=dividir_).pack(side="right")
+        boton(pie_, "Cancelar", ancho=100, command=w.destroy).pack(side="right", padx=(0, 8))
+        w.bind("<Escape>", lambda e: w.destroy())
+        w.after(120, w.focus_force)
+        w.after(150, w.grab_set)
+
     def convertir_a_imagen(*_):
         """v4.8: paginas a imagenes: cuales, formato y resolucion (como Nitro «A otro»)."""
         t_ = pest_activa()
@@ -11047,6 +11259,7 @@ def iniciar_interfaz():
         ("firmar", "Firmar y sellar", "Firmas y sellos desde una imagen", lambda: cinta_panel("firmar")),
         ("resaltar", "Resaltar", "Marcar texto o zonas", lambda: alternar_resaltar()),
         ("organizar", "Organizar y unir", "Ordenar, girar, quitar y unir páginas", lambda: cinta_pagina("organizar")),
+        ("dividir", "Dividir documento", "Partir el PDF en varios archivos", lambda: dividir_documento()),
         ("comparar", "Comparar", "Dos PDF lado a lado", lambda: boton_comparar()),
         ("documento", "Documento", "Propiedades, páginas y archivo", lambda: cinta_pagina("documento")),
         ("aplanar", "Aplanar", "Planos livianos para imprimir y ver", lambda: cinta_panel("aplanar")),

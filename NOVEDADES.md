@@ -1,3 +1,9 @@
+## PdFOL v5.9.2 · by Meneses999
+
+- **Dividir documento**: cada N páginas, por rangos, una por página o por marcadores.
+
+**Descarga:** `PdFOL_v5.9.2_portable.zip` (sin instalar) o `PdFOL_v5.9.2_instalador.exe`.
+
 ## PdFOL v5.9.1 · by Meneses999
 
 - **Actualización automática** (opcional): descargar sola y/o instalar sola al cerrar PdFOL.
