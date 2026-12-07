@@ -1,3 +1,11 @@
+## PdFOL v5.7.2 · by Meneses999
+
+- Arreglado: en **Organizar**, escribir el número de página y dar Enter lleva a esa página.
+- **Clic derecho ordenado** en grupos: Copiar ▸, Pegar ▸, Imagen ▸, Resaltar ▸, Página ▸, Ver ▸.
+- **Borrar** aparece en el clic derecho al tocar un recuadro, texto o imagen.
+
+**Descarga:** `PdFOL_v5.7.2_portable.zip` (sin instalar) o `PdFOL_v5.7.2_instalador.exe`.
+
 ## PdFOL v5.7.1 · by Meneses999
 
 - Nuevo: **abrir una pestaña en otra ventana** (clic derecho en la pestaña, o arrastrarla fuera de la ventana, por ejemplo a la otra pantalla).

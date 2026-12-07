@@ -363,12 +363,20 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.7.1"
-VERSION_INTERNA = "5.7.1"
+VERSION = "v5.7.2"
+VERSION_INTERNA = "5.7.2"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.7.2", [
+        "Arreglado: en Organizar, escribir un número de página y dar Enter no hacía nada. Ahora va a esa página y la "
+        "elige (también los botones anterior/siguiente).",
+        "Clic derecho ordenado en grupos: Copiar ▸ (para PdFOL, para Word/WhatsApp, sin fondo, todas las imágenes, "
+        "texto...), Pegar ▸, Imagen ▸ (delante/detrás, transparencia, girar, fondo, guardar como imagen, Mis firmas), "
+        "Resaltar ▸, Página ▸ (marcar, hoja en blanco, OCR) y Ver ▸.",
+        "«Borrar» aparece a la vista en el clic derecho al tocar un recuadro, un texto o una imagen (además de Supr).",
+    ]),
     ("v5.7.1", [
         "Nuevo: abrir una pestaña en otra ventana de PdFOL (para ver dos documentos en dos pantallas): clic derecho "
         "en la pestaña → «Abrir en otra ventana», o arrastrar la pestaña fuera de la ventana (se abre en la pantalla "
@@ -10396,6 +10404,27 @@ def iniciar_interfaz():
     s_zoom = None
 
     def ir_inf(a_):
+        if app["pagina"] == "organizar" and org.get("orden"):  # v5.7.2: en Organizar va a esa pagina (la elige)
+            n_ = len(org["orden"])
+            act_ = org.get("foco") if org.get("foco") is not None else (min(org["sel"]) if org["sel"] else 0)
+            if a_ in ("txt", "bar"):
+                try:
+                    i_ = int((v_pag_bar if a_ == "bar" else v_pag_inf).get().strip()) - 1
+                except ValueError:
+                    return
+            elif a_ == "ant":
+                i_ = act_ - 1
+            elif a_ == "sig":
+                i_ = act_ + 1
+            else:
+                i_ = n_ - 1 if a_ == -1 else 0
+            i_ = max(0, min(n_ - 1, i_))
+            org["sel"], org["ancla"], org["foco"] = {i_}, i_, i_
+            org_dibujar()
+            org_ver_indice(i_)
+            cv.focus_set()
+            v_estado.set(f"Página {i_ + 1} de {n_}.")
+            return
         v_ = vista_activa()
         if not v_ or not v_.lay:
             return
@@ -11837,143 +11866,197 @@ def iniciar_interfaz():
             self.cv.tag_raise("previa")
 
         def _menu(self, ev):
+            """v5.7.2: menu agrupado (Copiar ▸, Pegar ▸, Imagen ▸, Resaltar ▸, Página ▸, Ver ▸) y «Borrar» a la vista
+            cuando se toca un recuadro o una imagen."""
             self.activar()
             cx_, cy_ = self.cv.canvasx(ev.x), self.cv.canvasy(ev.y)
             pp = self._punto_pagina(cx_, cy_)
             m_ = menu_contextual()
+            punto = "#%02x%02x%02x" % tuple(vis["res_color"])
+            cpos_ = (cx_, cy_)
+
+            def sub():
+                return menu_contextual(m_)
             if pp:
                 i, ruta, pag, M, x, y = pp
                 p_ = fitz.Point(cx_ - x, cy_ - y) * ~M
                 m_.add_titulo(f"Página {i + 1}" + (f" de {len(self.lay['pags'])}" if self.lay else ""))  # v4.2
-                multi_ = org.get("orden") and len(org.get("sel") or ()) > 1 and i in org["sel"]
-                menu_marcas(m_, pos=None if multi_ else [i])  # v5.0: marcar (con colores) y las marcadas
-                m_.add_separator()
-                if org.get("orden") and not vis["comp"]:  # v5.6.1
-                    sub_b = menu_contextual(m_)
-                    sub_b.add_command(label=f"Después de la página {i + 1}", command=lambda i__=i: insertar_blanca(i__ + 1))
-                    sub_b.add_command(label=f"Antes de la página {i + 1}", command=lambda i__=i: insertar_blanca(i__))
-                    m_.add_cascade(label="Insertar hoja en blanco", menu=sub_b)
-                    m_.add_separator()
-                if vis["comp"] and org.get("orden"):  # v3.5: comparando, la hoja se copia, corta o pega
+                toco = [it for it in vis["res"].get(ruta, {}).get(pag, []) if item_contiene(it, p_)]
+                it_ = toco[-1] if toco else None
+                im_ = sello_en(ruta, pag, p_) if not toco else None  # v4.4: firma o sello entero
+                if im_ is None:
+                    im_ = imagen_en(ruta, pag, p_, sin_fondo=True) if not toco and not es_escaneo(ruta, pag) else None
+                if im_ and not any(misma_img(im_, x_) for x_ in vis.get("img_sel") or []):
+                    elegir_imagen(im_)
+                sobre_sel = im_ is not None or any(fitz.Rect(x_["bbox"]).contains(p_) for x_ in vis.get("img_sel") or []
+                                                   if x_.get("bbox"))
+                imgs_sel = list(vis.get("img_sel") or []) if not toco and sobre_sel else []
+                n_im = len(imgs_sel)
+                sellos_ = [x_ for x_ in imgs_sel if x_.get("sello")]
+                todas_ = imagenes_de(ruta, pag)
+                hay_texto_sel = bool(vis.get("seleccion"))
+
+                # ---- Copiar ▸
+                s_c = sub()
+                n_c = 0
+                if it_ is not None and it_["tipo"] in EDITABLES and not it_.get("borrada"):
+                    es_img = it_["tipo"] == "firma"
+                    s_c.add_command(label=("Imagen" if es_img else "Cuadro de texto") + " (para pegar en PdFOL)",
+                                    command=lambda it__=it_: copiar_obj(it__), acelerador="Ctrl+C", punto="#0EA5E9")
+                    n_c += 1
+                if n_im:
+                    if sellos_ and len(sellos_) == n_im:
+                        que_ = ("la firma" if sellos_[0]["sello"] == "firma" else "el sello") if n_im == 1 \
+                            else f"{n_im} firmas/sellos"
+                        s_c.add_command(label=f"Copiar {que_} sin fondo (para Word, WhatsApp…)", command=copiar_imagenes,
+                                        acelerador="Ctrl+C", punto="#0EA5E9")
+                    else:
+                        s_c.add_command(label=("Imagen" if n_im == 1 else f"{n_im} imágenes") +
+                                        " (para Word, WhatsApp, una carpeta…)", command=copiar_imagenes,
+                                        acelerador="Ctrl+C", punto="#0EA5E9")
+                    n_c += 1
+                if todas_ and (len(todas_) > 1 or not n_im):
+                    s_c.add_command(label=f"Todas las imágenes de esta página ({len(todas_)})",
+                                    command=lambda: copiar_imagenes(list(todas_)))
+                    n_c += 1
+                if hay_texto_sel:
+                    s_c.add_command(label="Texto elegido", command=copiar_seleccion, acelerador="Ctrl+C")
+                    n_c += 1
+                if vis.get("texto_sel"):
+                    s_c.add_command(label="Texto resaltado", command=copiar_texto_sel)
+                    n_c += 1
+                oc_ = ocr_de(ruta, pag)  # v4.1: escaneos
+                if oc_ and oc_.get("letras"):
+                    s_c.add_command(label="Todo el texto reconocido de esta página", punto="#8B5CF6",
+                                    command=lambda: copiar_texto_ocr(ruta, pag))
+                    n_c += 1
+                if vis["comp"] and org.get("orden"):  # comparando: las paginas
                     if i not in org["sel"]:
                         org["sel"], org["ancla"] = {i}, i
                         visor_pedir_dibujo()
                     vis["pag_clic"] = (self.t["id"], i)
                     n_s = len(org["sel"])
                     que_p = f"la página {i + 1}" if n_s == 1 else f"{n_s} páginas"
-                    m_.add_command(label=f"Copiar {que_p}", command=lambda: teclas_paginas("c"), acelerador="Ctrl+C",
-                                   punto="#0EA5E9")
-                    m_.add_command(label=f"Cortar {que_p}", command=lambda: teclas_paginas("x"), acelerador="Ctrl+X")
-                    n_c = len(org.get("copiado") or [])
-                    if n_c:
-                        m_.add_command(label=f"Pegar {n_c} página(s) después de la {max(org['sel']) + 1}",
-                                       command=lambda: teclas_paginas("v"), acelerador="Ctrl+V")
-                        m_.add_command(label=f"Pegar {n_c} página(s) antes de la {min(org['sel']) + 1}",
-                                       command=lambda: (org_insertar(list(org["copiado"]), min(org["sel"])),
-                                                        [setattr(w_, "lay_k", None) for w_ in vistas],
-                                                        visor_pedir_dibujo()))
-                    m_.add_command(label=f"Quitar {que_p}", acelerador="Supr", punto="#EF4444",
-                                   command=lambda: (org_eliminar(), [setattr(w_, "lay_k", None) for w_ in vistas],
-                                                    visor_pedir_dibujo()))
-                    m_.add_separator()
-                toco = [it for it in vis["res"].get(ruta, {}).get(pag, []) if item_contiene(it, p_)]
-                if toco and toco[-1]["tipo"] == "reemplazo" and (toco[-1].get("txt") or "").strip():
-                    def _borrar_t(it__=toco[-1]):
-                        vis["edit_item"] = (ruta, pag, it__)
-                        quitar_editado()
-                    m_.add_command(label="Borrar este texto", command=_borrar_t, acelerador="Supr", punto="#EF4444")
-                if toco and toco[-1].get("img_orig"):  # v5.2: imagen del PDF movida
-                    def _borrar_i(it__=toco[-1]):
-                        vis["edit_item"] = (ruta, pag, it__)
-                        quitar_editado()
-                    m_.add_command(label="Borrar imagen", command=_borrar_i, acelerador="Supr", punto="#EF4444")
-                if toco:
-                    que_ = {"firma": "Volver a poner la imagen como estaba" if toco[-1].get("img_orig") else
-                            "Quitar esta firma o sello", "texto_n": "Quitar este texto",
-                            "reemplazo": "Volver al texto original"}.get(toco[-1]["tipo"], "Quitar este resaltado")
-                    m_.add_command(label=que_, command=lambda: quitar_resaltado(ruta, pag, toco[-1]),
-                                   punto="#EF4444")
-                    m_.add_separator()
-                if toco and toco[-1]["tipo"] == "firma" and not toco[-1].get("borrada"):  # v5.6.0
-                    menu_opciones_imagen(m_, toco[-1])
-                if toco and toco[-1]["tipo"] in EDITABLES and not toco[-1].get("borrada"):  # v5.2
-                    m_.add_command(label="Copiar " + ("imagen" if toco[-1]["tipo"] == "firma" else "cuadro de texto"),
-                                   command=lambda it__=toco[-1]: copiar_obj(it__), acelerador="Ctrl+C")
-                if imagen_del_portapapeles() is not None:  # v5.6.0
-                    cpos_w = (self.cv.canvasx(ev.x), self.cv.canvasy(ev.y))
-                    m_.add_command(label="Pegar imagen copiada (Recortes, Word…)", punto="#0EA5E9",
-                                   command=lambda c__=cpos_w: pegar_de_windows(self, c__, forzar=True))
+                    s_c.add_separator()
+                    s_c.add_command(label=f"Copiar {que_p}", command=lambda: teclas_paginas("c"), acelerador="Ctrl+C")
+                    s_c.add_command(label=f"Cortar {que_p}", command=lambda: teclas_paginas("x"), acelerador="Ctrl+X")
+                    n_c += 1
+                if n_c:
+                    m_.add_cascade(label="Copiar", menu=s_c)
+
+                # ---- Pegar ▸
+                s_p = sub()
+                n_p = 0
                 if vis.get("obj_copiado"):
-                    cpos_ = (self.cv.canvasx(ev.x), self.cv.canvasy(ev.y))
-                    m_.add_command(label="Pegar aquí", command=lambda c__=cpos_: pegar_obj(self, c__),
-                                   acelerador="Ctrl+V", punto="#0EA5E9")
-                    m_.add_separator()
-                im_ = sello_en(ruta, pag, p_) if not toco else None  # v4.4: firma o sello entero
-                if im_ is None:
-                    im_ = imagen_en(ruta, pag, p_, sin_fondo=True) if not toco and not es_escaneo(ruta, pag) else None
-                if im_ and not any(misma_img(im_, x_) for x_ in vis.get("img_sel") or []):
-                    elegir_imagen(im_)
-                n_im = len(vis.get("img_sel") or [])
-                todas_ = imagenes_de(ruta, pag)
-                sel_s = [x_ for x_ in vis.get("img_sel") or [] if x_.get("sello")]
-                if n_im and len(sel_s) == n_im:  # v4.4: firmas o sellos elegidos
-                    que_ = ("la firma" if sel_s[0]["sello"] == "firma" else "el sello") if n_im == 1 else f"{n_im} firmas/sellos"
-                    m_.add_command(label=f"Copiar {que_} (sin fondo)", command=copiar_imagenes, acelerador="Ctrl+C",
-                                   punto="#0EA5E9")
-                    m_.add_command(label=f"Guardar {que_} como imagen…", command=guardar_imagenes_como)
-                    if n_im == 1:
-                        m_.add_command(label="Agregar a «Mis firmas»" if sel_s[0]["sello"] == "firma" else
-                                       "Agregar a «Mis sellos»", command=lambda s0=sel_s[0]: agregar_a_mis_firmas(s0),
-                                       punto="#8B5CF6")
-                    m_.add_separator()
-                    n_im = 0
-                if n_im:
-                    m_.add_command(label="Copiar imagen (pegala en una carpeta, Word, WhatsApp…)" if n_im == 1
-                                   else f"Copiar {n_im} imágenes", command=copiar_imagenes, acelerador="Ctrl+C",
-                                   punto="#0EA5E9")
-                    m_.add_command(label="Guardar imagen como…" if n_im == 1 else f"Guardar {n_im} imágenes en…",
-                                   command=guardar_imagenes_como)
+                    s_p.add_command(label="Lo copiado en PdFOL, aquí", command=lambda: pegar_obj(self, cpos_),
+                                    acelerador="Ctrl+V", punto="#0EA5E9")
+                    n_p += 1
+                if imagen_del_portapapeles() is not None:  # v5.6.0
+                    s_p.add_command(label="Imagen copiada en Windows (Recortes, Word…), aquí", punto="#0EA5E9",
+                                    command=lambda: pegar_de_windows(self, cpos_, forzar=True))
+                    n_p += 1
+                if vis["comp"] and org.get("orden") and org.get("copiado"):
+                    n_cp = len(org["copiado"])
+                    s_p.add_command(label=f"{n_cp} página(s) después de la {max(org['sel']) + 1}",
+                                    command=lambda: teclas_paginas("v"), acelerador="Ctrl+V")
+                    s_p.add_command(label=f"{n_cp} página(s) antes de la {min(org['sel']) + 1}",
+                                    command=lambda: (org_insertar(list(org["copiado"]), min(org["sel"])),
+                                                     [setattr(w_, "lay_k", None) for w_ in vistas],
+                                                     visor_pedir_dibujo()))
+                    n_p += 1
+                if n_p:
+                    m_.add_cascade(label="Pegar", menu=s_p)
+
+                # ---- Borrar (a la vista)
+                if it_ is not None:
+                    def _borrar(it__=it_):
+                        if it__["tipo"] == "reemplazo" or it__.get("img_orig"):
+                            vis["edit_item"] = (ruta, pag, it__)
+                            quitar_editado()
+                        else:
+                            quitar_resaltado(ruta, pag, it__)
+                    nom_b = {"firma": "imagen" if (it_.get("img_orig") or it_.get("pegada")) else "firma o sello",
+                             "texto_n": "texto", "reemplazo": "texto"}.get(it_["tipo"], "resaltado")
+                    m_.add_command(label=f"Borrar {nom_b}", command=_borrar, acelerador="Supr", punto="#EF4444")
+                    if it_.get("img_orig") or it_["tipo"] == "reemplazo":
+                        m_.add_command(label="Volver a como estaba en el PDF",
+                                       command=lambda: quitar_resaltado(ruta, pag, it_))
+                elif n_im:
                     m_.add_command(label="Borrar imagen" if n_im == 1 else f"Borrar {n_im} imágenes",
                                    command=borrar_imagenes_sel, acelerador="Supr", punto="#EF4444")
-                if len(todas_) > 1 or (todas_ and not n_im):
-                    m_.add_command(label=f"Copiar todas las imágenes de esta página ({len(todas_)})",
-                                   command=lambda: copiar_imagenes(list(todas_)))
-                if n_im or todas_:
+
+                # ---- Imagen ▸
+                if it_ is not None and it_["tipo"] == "firma" and not it_.get("borrada"):  # v5.6.0
+                    s_i = sub()
+                    menu_opciones_imagen(s_i, it_)
+                    m_.add_cascade(label="Imagen", menu=s_i)
+                elif n_im:
+                    s_i = sub()
+                    s_i.add_command(label="Guardar como imagen…" if n_im == 1 else f"Guardar {n_im} imágenes en…",
+                                    command=guardar_imagenes_como)
+                    if n_im == 1 and sellos_:
+                        s_i.add_command(label="Agregar a «Mis firmas»" if sellos_[0]["sello"] == "firma" else
+                                        "Agregar a «Mis sellos»", command=lambda s0=sellos_[0]: agregar_a_mis_firmas(s0),
+                                        punto="#8B5CF6")
+                    m_.add_cascade(label="Imagen", menu=s_i)
+                if (it_ is not None) or n_im or n_c or n_p:
                     m_.add_separator()
-                oc_ = ocr_de(ruta, pag)  # v4.1: escaneos
-                if oc_ and oc_.get("letras"):
-                    m_.add_command(label="Copiar todo el texto reconocido de esta página", punto="#8B5CF6",
-                                   command=lambda: copiar_texto_ocr(ruta, pag))
+
+                # ---- texto elegido
+                if hay_texto_sel:
+                    txt_ = texto_seleccion().strip().replace("\n", " ")
+                    m_.add_command(label="Resaltar lo elegido", command=resaltar_seleccion, punto=punto)
+                    if txt_:
+                        m_.add_command(label=f"Buscar «{txt_[:24] + ('…' if len(txt_) > 24 else '')}»",
+                                       command=lambda: (e_buscar.delete(0, "end"), e_buscar.insert(0, txt_),
+                                                        buscar_texto(txt_)))
                     m_.add_separator()
-                elif not oc_ and (es_escaneo(ruta, pag) or caracteres_de(ruta, pag) == []):
-                    m_.add_command(label="Reconocer el texto de esta página (OCR)", punto="#8B5CF6",
-                                   command=lambda: ocr_pedir(ruta, pag, forzar=True))
-                    m_.add_separator()
-            punto = "#%02x%02x%02x" % tuple(vis["res_color"])
-            if vis.get("seleccion"):
-                txt_ = texto_seleccion().strip().replace("\n", " ")
-                m_.add_command(label="Copiar", command=copiar_seleccion, acelerador="Ctrl+C")
-                m_.add_command(label="Resaltar la selección", command=resaltar_seleccion, punto=punto)
-                if txt_:
-                    m_.add_command(label=f"Buscar «{txt_[:24] + ('…' if len(txt_) > 24 else '')}»",
-                                   command=lambda: (e_buscar.delete(0, "end"), e_buscar.insert(0, txt_),
-                                                    buscar_texto(txt_)))
-                m_.add_separator()
-            m_.add_command(label="Seleccionar toda la página", command=lambda: seleccionar_pagina(self),
-                           acelerador="Ctrl+A")
-            m_.add_separator()
-            m_.add_command(label="Resaltar texto", command=lambda: activar_resaltador("Texto"), punto=punto)
-            m_.add_command(label="Resaltar área / polilínea", command=lambda: activar_resaltador("Área"), punto=punto)
-            m_.add_command(label="Resaltar a mano alzada", command=lambda: activar_resaltador("Libre"), punto=punto)
-            if vis.get("texto_sel"):
-                m_.add_command(label="Copiar texto resaltado", command=copiar_texto_sel, acelerador="")
-            m_.add_separator()
+
+                # ---- Resaltar ▸
+                s_r = sub()
+                s_r.add_command(label="Texto", command=lambda: activar_resaltador("Texto"), punto=punto)
+                s_r.add_command(label="Área / polilínea", command=lambda: activar_resaltador("Área"), punto=punto)
+                s_r.add_command(label="A mano alzada", command=lambda: activar_resaltador("Libre"), punto=punto)
+                m_.add_cascade(label="Resaltar", menu=s_r)
+
+                # ---- Página ▸
+                s_g = sub()
+                multi_ = org.get("orden") and len(org.get("sel") or ()) > 1 and i in org["sel"]
+                s_m = menu_contextual(s_g)
+                menu_marcas(s_m, pos=None if multi_ else [i])  # v5.0: marcar (con colores) y las marcadas
+                s_g.add_cascade(label="Marcar", menu=s_m)
+                if org.get("orden") and not vis["comp"]:  # v5.6.1
+                    s_b = menu_contextual(s_g)
+                    s_b.add_command(label=f"Después de la página {i + 1}", command=lambda i__=i: insertar_blanca(i__ + 1))
+                    s_b.add_command(label=f"Antes de la página {i + 1}", command=lambda i__=i: insertar_blanca(i__))
+                    s_g.add_cascade(label="Insertar hoja en blanco", menu=s_b)
+                s_g.add_command(label="Seleccionar todo el texto", command=lambda: seleccionar_pagina(self),
+                                acelerador="Ctrl+A")
+                if not oc_ and (es_escaneo(ruta, pag) or caracteres_de(ruta, pag) == []):
+                    s_g.add_command(label="Reconocer el texto (OCR)", punto="#8B5CF6",
+                                    command=lambda: ocr_pedir(ruta, pag, forzar=True))
+                if vis["comp"] and org.get("orden"):
+                    n_s = len(org["sel"])
+                    s_g.add_command(label=f"Quitar la página {i + 1}" if n_s == 1 else f"Quitar {n_s} páginas",
+                                    acelerador="Supr", punto="#EF4444",
+                                    command=lambda: (org_eliminar(), [setattr(w_, "lay_k", None) for w_ in vistas],
+                                                     visor_pedir_dibujo()))
+                m_.add_cascade(label="Página", menu=s_g)
+            else:
+                m_.add_cascade(label="Resaltar", menu=(lambda s_r: (
+                    s_r.add_command(label="Texto", command=lambda: activar_resaltador("Texto"), punto=punto),
+                    s_r.add_command(label="Área / polilínea", command=lambda: activar_resaltador("Área"), punto=punto),
+                    s_r.add_command(label="A mano alzada", command=lambda: activar_resaltador("Libre"), punto=punto),
+                    s_r)[-1])(sub()))
+
+            # ---- Ver ▸
+            s_v = sub()
+            s_v.add_command(label="Acercar", command=lambda: self.zoom_paso(1, (ev.x, ev.y)), acelerador="Ctrl + rueda")
+            s_v.add_command(label="Alejar", command=lambda: self.zoom_paso(-1, (ev.x, ev.y)))
+            s_v.add_command(label="Ajustar ancho", command=lambda: self.poner_zoom("Ajustar ancho"), acelerador="Ctrl+0")
+            s_v.add_command(label="Página entera", command=lambda: self.poner_zoom("Página entera"))
+            m_.add_cascade(label="Ver", menu=s_v)
             m_.add_command(label="Buscar…", command=enfocar_busqueda, acelerador="Ctrl+F")
-            m_.add_separator()
-            m_.add_command(label="Acercar", command=lambda: self.zoom_paso(1, (ev.x, ev.y)), acelerador="Ctrl + rueda")
-            m_.add_command(label="Alejar", command=lambda: self.zoom_paso(-1, (ev.x, ev.y)))
-            m_.add_command(label="Ajustar ancho", command=lambda: self.poner_zoom("Ajustar ancho"), acelerador="Ctrl+0")
-            m_.add_command(label="Página entera", command=lambda: self.poner_zoom("Página entera"))
             m_.tk_popup(ev.x_root, ev.y_root)
 
         def _teclas(self, ev):
@@ -14208,7 +14291,6 @@ def iniciar_interfaz():
         m_.add_command(label="Girar a la izquierda ↺", command=lambda: girar_imagen(it_, 90))
         m_.add_command(label="Devolver el fondo blanco" if it_.get("sin_fondo") else "Quitar el fondo blanco",
                        command=lambda: opciones_imagen(it_, sin_fondo=not it_.get("sin_fondo")))
-        m_.add_separator()
 
     def pegar_obj(vista, cpos=None):
         o_ = vis.get("obj_copiado")
