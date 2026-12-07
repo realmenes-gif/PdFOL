@@ -1,3 +1,10 @@
+## PdFOL v5.8.1 · by Meneses999
+
+- Los **temas cambian los íconos** (no solo los colores).
+- Tema nuevo **Negro**: todo negro con íconos de línea en degradado de colores.
+
+**Descarga:** `PdFOL_v5.8.1_portable.zip` (sin instalar) o `PdFOL_v5.8.1_instalador.exe`.
+
 ## PdFOL v5.8.0 · by Meneses999
 
 - **Temas nuevos** en Apariencia › Color del tema: **Fluent**, **Profesional** y **Grafito** (cada uno en claro y oscuro).

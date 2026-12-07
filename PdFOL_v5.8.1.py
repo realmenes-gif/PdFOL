@@ -363,12 +363,18 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.8.0"
-VERSION_INTERNA = "5.8.0"
+VERSION = "v5.8.1"
+VERSION_INTERNA = "5.8.1"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.8.1", [
+        "Cada tema cambia también los íconos: Fluent (cuadrito suave del color), Profesional (trazo fino de un "
+        "solo color), Grafito (círculo oscuro y brillo suave).",
+        "Tema nuevo «Negro»: todo negro, con íconos de línea en degradado de colores dentro de un cuadro negro "
+        "con borde de color (estilo «Horux Black»). Siempre en oscuro.",
+    ]),
     ("v5.8.0", [
         "Temas nuevos en Apariencia › Color del tema: «Fluent» (estilo Windows 11, azul vivo), «Profesional» "
         "(barra azul marino, blanco y gris) y «Grafito» (gris oscuro, ideal con el modo Oscuro). Cada uno tiene "
@@ -4227,6 +4233,7 @@ TEMAS = {
     },
     # v5.8.0: las 3 propuestas de estilo como temas (se pueden quitar o sumar en otras versiones)
     "Fluent": {  # A · estilo Windows 11, azul vivo
+        "iconos": "fluent",
         "lat_ini": ("#F3F6FA", "#20252D"), "lat_fin": ("#E3E9F2", "#1A1E25"), "lat_sel": ("#D3DEF2", "#2C3A55"),
         "fondo": ("#EEF2F7", "#1B1F27"), "tarjeta": ("#FFFFFF", "#242A33"), "borde": ("#D8E0EA", "#333B47"),
         "linea": ("#E5EAF1", "#2C333D"), "texto": ("#1B2433", "#E8ECF2"), "texto2": ("#64748B", "#98A3B3"),
@@ -4234,6 +4241,7 @@ TEMAS = {
         "suave_h": ("#DBE5F5", "#343C48"), "campo": ("#F5F7FB", "#1F242C"),
     },
     "Profesional": {  # B · franja azul marino, blanco y gris neutro
+        "iconos": "profesional",
         "lat_ini": ("#1E2A44", "#1E2A44"), "lat_fin": ("#E5E7EB", "#161B26"), "lat_sel": ("#DBE4F3", "#2A3752"),
         "fondo": ("#F3F4F6", "#161B26"), "tarjeta": ("#FFFFFF", "#1E2533"), "borde": ("#E5E7EB", "#2E3747"),
         "linea": ("#EEF0F3", "#283040"), "texto": ("#111827", "#E5E9F0"), "texto2": ("#6B7280", "#97A1B2"),
@@ -4241,7 +4249,17 @@ TEMAS = {
         "suave_h": ("#E2E8F0", "#2F3A4F"), "campo": ("#F9FAFB", "#1A202C"),
         "barra_txt": ("#FFFFFF", "#FFFFFF"), "barra_oscura": (True, True),
     },
+    "Negro": {  # v5.8.1: todo negro, los iconos en colores vivos (siempre oscuro)
+        "iconos": "negro", "solo_oscuro": True,
+        "lat_ini": ("#000000", "#000000"), "lat_fin": ("#000000", "#000000"), "lat_sel": ("#1F1F1F", "#1F1F1F"),
+        "fondo": ("#000000", "#000000"), "tarjeta": ("#0E0E0E", "#0E0E0E"), "borde": ("#262626", "#262626"),
+        "linea": ("#1A1A1A", "#1A1A1A"), "texto": ("#F5F5F5", "#F5F5F5"), "texto2": ("#A3A3A3", "#A3A3A3"),
+        "acento": ("#3B82F6", "#3B82F6"), "acento_h": ("#2563EB", "#2563EB"), "suave": ("#1A1A1A", "#1A1A1A"),
+        "suave_h": ("#262626", "#262626"), "campo": ("#0A0A0A", "#0A0A0A"),
+        "barra_txt": ("#FFFFFF", "#FFFFFF"), "barra_oscura": (True, True),
+    },
     "Grafito": {  # C · gris grafito (pensado para el modo Oscuro)
+        "iconos": "grafito",
         "lat_ini": ("#E9EBEF", "#14171C"), "lat_fin": ("#DADDE3", "#111318"), "lat_sel": ("#D0D6E2", "#2E3440"),
         "fondo": ("#F2F3F5", "#14171C"), "tarjeta": ("#FFFFFF", "#1E222A"), "borde": ("#DCDFE5", "#2A2F38"),
         "linea": ("#E8EAEE", "#23272F"), "texto": ("#1C1F24", "#E6E9EF"), "texto2": ("#6B7280", "#9AA3B2"),
@@ -4269,7 +4287,56 @@ def aplicar_tema(nombre):
     """Cambia la paleta antes de armar la ventana."""
     C.pop("barra_txt", None)
     C.pop("barra_oscura", None)
-    C.update(TEMAS.get(nombre, TEMAS["Azul gris"]))
+    pal_ = dict(TEMAS.get(nombre, TEMAS["Azul gris"]))
+    ESTILO["iconos"] = pal_.pop("iconos", "clasico")  # v5.8.1: cada tema tiene su estilo de iconos
+    ESTILO["solo_oscuro"] = pal_.pop("solo_oscuro", False)
+    C.update(pal_)
+
+
+# v5.8.1: estilo de los iconos del tema: clasico (cuadro de color con degradado), fluent (cuadro suave del color
+# con el dibujo en color), profesional (cuadro plano y trazo fino de un solo color) o grafito (circulo oscuro, brillo)
+ESTILO = {"iconos": "clasico"}
+
+
+def _icono_negro(clave, color, T):
+    """v5.8.1 (tema Negro, estilo «Horux Black»): cuadro negro redondeado con borde fino y dibujo de linea,
+    los dos en degradado de dos colores (el color del icono y uno vecino)."""
+    import colorsys as _cs
+    r_, g_, b_ = (v / 255 for v in color)
+    h_, l_, s_ = _cs.rgb_to_hls(r_, g_, b_)
+    s_ = max(s_, 0.65)
+    l_ = min(max(l_, 0.55), 0.65)
+    c1 = tuple(int(v * 255) for v in _cs.hls_to_rgb(h_, l_, s_))
+    c2 = tuple(int(v * 255) for v in _cs.hls_to_rgb((h_ + 0.13) % 1, min(l_ + 0.05, 0.7), s_))
+    deg_ = Image.new("RGBA", (T, T))
+    dd_ = ImageDraw.Draw(deg_)
+    for i in range(2 * T):  # degradado en diagonal
+        t = i / (2 * T)
+        dd_.line([(i, 0), (0, i)], fill=tuple(int(c1[k] * (1 - t) + c2[k] * t) for k in range(3)) + (255,), width=2)
+    img = Image.new("RGBA", (T, T), (0, 0, 0, 0))
+    m_ = int(T * 0.04)
+    ImageDraw.Draw(img).rounded_rectangle([m_, m_, T - 1 - m_, T - 1 - m_], radius=int(T * 0.27), fill=(12, 12, 12, 255))
+    mask = Image.new("L", (T, T), 0)
+    dm_ = ImageDraw.Draw(mask)
+    dm_.rounded_rectangle([m_, m_, T - 1 - m_, T - 1 - m_], radius=int(T * 0.27), outline=255,
+                          width=max(2, int(T * 0.045)))
+    k_ = T / 24 * 0.6
+    o_ = T * 0.2
+    ancho_ = T * 0.058
+    for tr in GLIFOS.get(clave, []):
+        pts = [(o_ + x * k_, o_ + y * k_) for x, y in tr]
+        if len(pts) == 2 and pts[0] == pts[1]:
+            pts[1] = (pts[1][0] + 0.1, pts[1][1])
+        dm_.line(pts, fill=255, width=max(2, int(ancho_)), joint="curve")
+        for q in (pts[0], pts[-1]):
+            rr = max(1, int(ancho_ / 2))
+            dm_.ellipse([q[0] - rr, q[1] - rr, q[0] + rr, q[1] + rr], fill=255)
+    img.paste(deg_, (0, 0), mask)
+    return img
+
+
+def _aclarar(rgb, k=0.35):
+    return tuple(min(255, int(v + (255 - v) * k)) for v in rgb)
 
 
 ICONOS = [  # clave, titulo, color del icono, grupo, texto corto (barra de arriba)
@@ -4467,28 +4534,90 @@ def _icono(clave, color, tam=30, escala=4, glifo=(255, 255, 255), sin_fondo=Fals
     T = tam * escala
     img = Image.new("RGBA", (T, T), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
+    est_ = ESTILO.get("iconos", "clasico")
+    if sin_fondo and clave not in GLIFOS:  # iconos dibujados aparte (la carpeta de Abrir): como siempre
+        est_ = "clasico"
+    if est_ == "negro" and clave in GLIFOS:  # mismo icono en la cinta y en las tarjetas
+        return _icono_negro(clave, tuple(glifo) if sin_fondo else _hex(color), T).resize((tam, tam), Image.LANCZOS)
     if sin_fondo and clave in GLIFOS:
         w = tuple(glifo) + (255,)
         k_ = T / 24 * 0.92
         o_ = T * 0.04
+        ancho_ = T * 0.068
+        if est_ == "fluent":  # cuadrito suave del color, con el dibujo adentro
+            d.rounded_rectangle([0, 0, T - 1, T - 1], radius=int(T * 0.28), fill=tuple(glifo) + (44,))
+            k_, o_ = T / 24 * 0.66, T * 0.17
+            ancho_ = T * 0.062
+        elif est_ == "profesional":  # trazo fino
+            ancho_ = T * 0.05
+        elif est_ == "grafito":  # brillo suave alrededor del trazo
+            capa_ = Image.new("RGBA", (T, T), (0, 0, 0, 0))
+            dc_ = ImageDraw.Draw(capa_)
+            for tr in GLIFOS[clave]:
+                pts = [(o_ + x * k_, o_ + y * k_) for x, y in tr]
+                if len(pts) == 2 and pts[0] == pts[1]:
+                    pts[1] = (pts[1][0] + 0.1, pts[1][1])
+                dc_.line(pts, fill=tuple(glifo) + (70,), width=max(3, int(T * 0.2)), joint="curve")
+            from PIL import ImageFilter as _IF
+            img = Image.alpha_composite(img, capa_.filter(_IF.GaussianBlur(T * 0.06)))
+            d = ImageDraw.Draw(img)
+        if est_ == "negro":  # trazo con degradado del color (claro arriba, vivo abajo)
+            m_ = Image.new("L", (T, T), 0)
+            dm_ = ImageDraw.Draw(m_)
+            for tr in GLIFOS[clave]:
+                pts = [(o_ + x * k_, o_ + y * k_) for x, y in tr]
+                if len(pts) == 2 and pts[0] == pts[1]:
+                    pts[1] = (pts[1][0] + 0.1, pts[1][1])
+                dm_.line(pts, fill=255, width=max(2, int(ancho_)), joint="curve")
+                for q in (pts[0], pts[-1]):
+                    rr = max(1, int(ancho_ / 2))
+                    dm_.ellipse([q[0] - rr, q[1] - rr, q[0] + rr, q[1] + rr], fill=255)
+            arr_ = _aclarar(tuple(glifo), 0.5)
+            deg_ = Image.new("RGBA", (T, T))
+            dd_ = ImageDraw.Draw(deg_)
+            for y in range(T):
+                t = y / T
+                dd_.line([(0, y), (T, y)], fill=tuple(int(arr_[i] * (1 - t) + glifo[i] * t) for i in range(3)) + (255,))
+            img.paste(deg_, (0, 0), m_)
+            return img.resize((tam, tam), Image.LANCZOS)
         for tr in GLIFOS[clave]:
             pts = [(o_ + x * k_, o_ + y * k_) for x, y in tr]
             if len(pts) == 2 and pts[0] == pts[1]:
                 pts[1] = (pts[1][0] + 0.1, pts[1][1])
-            d.line(pts, fill=w, width=max(2, int(T * 0.068)), joint="curve")
+            d.line(pts, fill=w, width=max(2, int(ancho_)), joint="curve")
             for q in (pts[0], pts[-1]):
-                rr = max(1, int(T * 0.034))
+                rr = max(1, int(ancho_ / 2))
                 d.ellipse([q[0] - rr, q[1] - rr, q[0] + rr, q[1] + rr], fill=w)
         return img.resize((tam, tam), Image.LANCZOS)
     r, g, b = _hex(color)
-    arriba = tuple(min(255, int(v + (255 - v) * 0.18)) for v in (r, g, b))
-    for y in range(T):  # degradado suave dentro del icono
-        t = y / T
-        col = tuple(int(arriba[i] * (1 - t) + (r, g, b)[i] * t) for i in range(3)) + (255,)
-        d.line([(0, y), (T, y)], fill=col)
+    radio_ = 0.24
+    if est_ == "fluent":  # cuadro suave (el color muy claro) y el dibujo del color
+        d.rectangle([0, 0, T, T], fill=(r, g, b, 52))
+        glifo = (r, g, b)
+        radio_ = 0.3
+    elif est_ == "profesional":  # cuadro plano, esquinas mas rectas
+        d.rectangle([0, 0, T, T], fill=(r, g, b, 255))
+        radio_ = 0.14
+    elif est_ == "negro":  # cuadro negro con borde del color y el dibujo en color vivo
+        d.rectangle([0, 0, T, T], fill=(12, 12, 12, 255))
+        d.rounded_rectangle([T * 0.02, T * 0.02, T * 0.98, T * 0.98], radius=int(T * 0.26),
+                            outline=(r, g, b, 200), width=max(2, int(T * 0.05)))
+        glifo = _aclarar((r, g, b), 0.15)
+        radio_ = 0.28
+    elif est_ == "grafito":  # circulo grafito con el dibujo del color, aclarado
+        d.rectangle([0, 0, T, T], fill=(42, 47, 56, 255))
+        glifo = _aclarar((r, g, b), 0.25)
+        radio_ = 0.5
+    else:
+        arriba = tuple(min(255, int(v + (255 - v) * 0.18)) for v in (r, g, b))
+        for y in range(T):  # degradado suave dentro del icono
+            t = y / T
+            col = tuple(int(arriba[i] * (1 - t) + (r, g, b)[i] * t) for i in range(3)) + (255,)
+            d.line([(0, y), (T, y)], fill=col)
     mask = Image.new("L", (T, T), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, T - 1, T - 1], radius=int(T * 0.24), fill=255)
-    img.putalpha(mask)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, T - 1, T - 1], radius=int(T * radio_), fill=255)
+    from PIL import ImageChops as _IC
+    img.putalpha(_IC.multiply(img.getchannel("A"), mask))
     d = ImageDraw.Draw(img)
     w = tuple(glifo) + (255,)
     s = T / 30.0
@@ -6731,7 +6860,8 @@ def iniciar_interfaz():
     almacen = AlmacenPerfiles()
     aplicar_tema(almacen.datos.get("tema", "Azul gris"))
     modo_ini = almacen.datos.get("apariencia", "Automático")
-    ctk.set_appearance_mode({"Claro": "light", "Oscuro": "dark"}.get(modo_ini, "system"))
+    ctk.set_appearance_mode("dark" if ESTILO.get("solo_oscuro") else
+                            {"Claro": "light", "Oscuro": "dark"}.get(modo_ini, "system"))
     ctk.set_default_color_theme("blue")
 
     if os.name == "nt":  # barra de tareas: PdFOL con su propio icono (no el de Python)
@@ -7106,6 +7236,14 @@ def iniciar_interfaz():
                 c_ = "#16A34A"
             if modo_oscuro() and c_ == "#475569":
                 c_ = "#CBD5E1"
+            est_ = ESTILO.get("iconos")
+            if est_ == "profesional" and not verde_:  # v5.8.1: iconos de un solo color (azul marino)
+                c_ = "#A9BCE6" if modo_oscuro() else "#1E3A5F"
+            elif est_ == "negro" and c_ in ("#475569", "#CBD5E1"):  # v5.8.1: en Negro todo en colores
+                c_ = ["#38BDF8", "#A78BFA", "#F472B6", "#34D399", "#FBBF24", "#FB7185", "#22D3EE",
+                      "#818CF8"][sum(map(ord, glifo_)) % 8]
+            elif est_ == "grafito" and modo_oscuro():
+                c_ = "#%02X%02X%02X" % _aclarar(_hex(c_), 0.3)
             iconos_cinta[k_] = foto_tk(_icono(glifo_, col("tarjeta"), tam_, glifo=_hex(c_), sin_fondo=True))
         return iconos_cinta[k_]
 
@@ -19363,7 +19501,8 @@ def iniciar_interfaz():
     # ---------------- apariencia
     def cambiar_apariencia(*_):
         m = V["apariencia"].get()
-        ctk.set_appearance_mode({"Claro": "light", "Oscuro": "dark"}.get(m, "system"))
+        ctk.set_appearance_mode("dark" if ESTILO.get("solo_oscuro") else
+                                {"Claro": "light", "Oscuro": "dark"}.get(m, "system"))
         for n_, b in botones_tema.items():
             b.configure(border_color=C["acento"] if n_ == m else C["tarjeta"])
         almacen.datos["apariencia"] = m
