@@ -363,12 +363,21 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.7.5"
-VERSION_INTERNA = "5.7.5"
+VERSION = "v5.7.6"
+VERSION_INTERNA = "5.7.6"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.7.6", [
+        "Arreglado: al pasar la ventana a otro monitor aparecía la tarjeta «Proceso» abajo de las miniaturas (y "
+        "podían aparecer otras partes escondidas).",
+        "Nuevo: bloquear pestañas (clic derecho en la pestaña → «Bloquear pestaña», con candado). Con el botón de "
+        "cerrar PdFOL se cierran las demás y las bloqueadas quedan; cerrar una bloqueada pregunta antes; si salís "
+        "igual, se vuelven a abrir la próxima vez.",
+        "Clic derecho como en Windows: los grupos (Copiar ▸, Imagen ▸, Ver ▸...) se abren al pasar el mouse, al "
+        "costado, sin hacer clic (y con las flechas del teclado).",
+    ]),
     ("v5.7.5", [
         "Organizar: el cartel de páginas seleccionadas es corto («2/42 pág. selec.»).",
     ]),
@@ -6630,6 +6639,19 @@ def iniciar_interfaz():
     ctk.ScalingTracker.check_dpi_scaling = classmethod(lambda cls: None)
     # v5.4.7: cada ventanita (Guardar, avisos...) nace con la escala del monitor donde esta PdFOL y encima de
     # el. Antes nacia con la del monitor principal y despues se ajustaba (en otro monitor: grande y luego chica)
+    # v5.7.6: al pasar la ventana a otro monitor (otra escala), CustomTkinter vuelve a acomodar cada parte con lo
+    # ultimo que se le pidio. Lo escondido con grid_remove no lo recordaba y volvia a aparecer (por ejemplo la
+    # tarjeta «Proceso» en el visor). Ahora, escondido queda escondido.
+    try:
+        from customtkinter.windows.widgets.core_widget_classes import CTkBaseClass as _CTkBase
+        _grid_remove_tk = tk.Grid.grid_remove
+
+        def _grid_remove_ctk(self):
+            self._last_geometry_manager_call = None
+            return _grid_remove_tk(self)
+        _CTkBase.grid_remove = _grid_remove_ctk
+    except Exception:
+        pass
     _tl_init_orig = ctk.CTkToplevel.__init__
 
     def _tl_init(self, *a_, **k_):
@@ -12815,7 +12837,28 @@ def iniciar_interfaz():
         def add_cascade(self, label="", menu=None, state="normal", **_):
             self.items.append(("sub", label, menu, state != "disabled" and menu is not None and menu.items, "▸", None))
 
+        def cerrar_todo(self, *_):
+            """v5.7.6: cierra el menu y todos sus submenus (desde el de mas arriba)."""
+            m_ = self
+            while getattr(m_, "padre", None) is not None:
+                m_ = m_.padre
+            m_.cerrar()
+
         def cerrar(self, *_):
+            h_ = getattr(self, "hijo", None)
+            self.hijo = None
+            if h_ is not None:
+                h_.padre = None
+                h_.cerrar()
+            p_ = getattr(self, "padre", None)
+            self.padre = None
+            if p_ is not None and getattr(p_, "hijo", None) is self:
+                p_.hijo = None
+                try:  # vuelve el control al menu de arriba
+                    p_.w.grab_set()
+                    p_.w.focus_force()
+                except Exception:
+                    pass
             for s_ in getattr(self, "sombras", None) or []:
                 try:
                     s_.destroy()
@@ -12833,12 +12876,15 @@ def iniciar_interfaz():
             if MenuPdfol.abierto is self:
                 MenuPdfol.abierto = None
 
-        def tk_popup(self, x, y):
+        def tk_popup(self, x, y, padre=None):
             # v4.2: menu moderno (como Windows 11): iconos de linea, realce en pastilla, sombra de Windows,
             # aparece con un fundido suave y se ubica en el MONITOR donde esta el programa
-            if MenuPdfol.abierto is not None:
-                MenuPdfol.abierto.cerrar()
-            MenuPdfol.abierto = self
+            # v5.7.6: los submenus se abren al pasar el mouse, al costado (el de arriba queda abierto), como Windows
+            self.padre, self.hijo = padre, None
+            if padre is None:
+                if MenuPdfol.abierto is not None:
+                    MenuPdfol.abierto.cerrar()
+                MenuPdfol.abierto = self
             self.sombras = []
             w = tk.Toplevel(raiz)
             self.w = w
@@ -12938,12 +12984,52 @@ def iniciar_interfaz():
                         return k_
                 return None
 
+            espera = {"id": None}
+
+            def abrir_sub(k_):
+                """abre el submenu de la fila k_ al costado (si no es el que ya esta abierto)."""
+                if self.w is not w or k_ is None:
+                    return
+                it, y0, h_ = filas[k_]
+                if it[0] != "sub" or not it[3]:
+                    return
+                if self.hijo is not None and self.hijo is it[2] and getattr(it[2], "w", None) is not None:
+                    return
+                if self.hijo is not None:
+                    h0 = self.hijo
+                    h0.padre = None
+                    self.hijo = None
+                    h0.cerrar()
+                self.hijo = it[2]
+                try:
+                    w.grab_release()
+                except Exception:
+                    pass
+                it[2].tk_popup(w.winfo_rootx() + W - px(4), w.winfo_rooty() + y0 - PAD, padre=self)
+
+            def cerrar_sub():
+                if self.hijo is not None and self.w is w:
+                    h0 = self.hijo
+                    h0.cerrar()
+
+            def programar(k_):
+                if espera["id"]:
+                    w.after_cancel(espera["id"])
+                    espera["id"] = None
+                if k_ is not None and filas[k_][0][0] == "sub":
+                    espera["id"] = w.after(220, lambda: abrir_sub(k_))
+                elif self.hijo is not None:
+                    espera["id"] = w.after(260, cerrar_sub)
+
             def mover(ev):
                 k_ = indice(ev.y)
                 if k_ != estado["i"]:
                     estado["i"] = k_
                     cv_.configure(cursor="hand2" if k_ is not None and filas[k_][0][3] else "arrow")
                     pintar()
+                    programar(k_)
+            self.mover_y = lambda y_: mover(type("E", (), {"y": y_})())
+            self.ejecutar_y = lambda y_: ejecutar(indice(y_))
 
             def ejecutar(k_):
                 if k_ is None:
@@ -12952,12 +13038,10 @@ def iniciar_interfaz():
                 _t, _texto, accion, activo, _a, _p = it
                 if not activo:
                     return "break"
-                if _t == "sub":  # el submenu se abre al costado
-                    xs, ys = w.winfo_rootx() + W - px(6), w.winfo_rooty() + y0 - PAD
-                    self.cerrar()
-                    raiz.after(10, lambda: accion.tk_popup(xs, ys))
+                if _t == "sub":  # el submenu se abre al costado (sin esperar)
+                    abrir_sub(k_)
                     return "break"
-                self.cerrar()
+                self.cerrar_todo()
                 if accion:
                     raiz.after(10, accion)
                 return "break"
@@ -12971,10 +13055,14 @@ def iniciar_interfaz():
                     pos = (pos + (1 if ev.keysym == "Down" else -1)) % len(activos)
                     estado["i"] = activos[pos]
                     pintar()
-                elif ev.keysym in ("Return", "KP_Enter", "space"):
-                    ejecutar(estado["i"])
+                elif ev.keysym in ("Return", "KP_Enter", "space", "Right"):
+                    i_ = estado["i"]
+                    if ev.keysym != "Right" or (i_ is not None and filas[i_][0][0] == "sub"):
+                        ejecutar(i_)
+                elif ev.keysym == "Left" and self.padre is not None:
+                    self.cerrar()
             cv_.bind("<Motion>", mover)
-            cv_.bind("<Leave>", lambda e: (estado.update(i=None), pintar()))
+            cv_.bind("<Leave>", lambda e: (estado.update(i=None), pintar()) if self.hijo is None else None)
             cv_.bind("<ButtonRelease-1>", lambda e: ejecutar(indice(e.y)))
             w.bind("<Key>", teclas)
             w.update_idletasks()
@@ -12982,7 +13070,7 @@ def iniciar_interfaz():
             # en el monitor donde se hizo clic (no en la pantalla principal)
             a0, b0, a1, b1 = area_monitor(x, y, w)
             if x + ww > a1 - 4:
-                x = max(a0 + 4, x - ww)
+                x = max(a0 + 4, (padre.w.winfo_rootx() + px(4) if padre is not None and padre.w is not None else x) - ww)
             if y + hh > b1 - 4:
                 y = max(b0 + 4, b1 - hh - 4)
             x, y = max(a0 + 2, x), max(b0 + 2, y)
@@ -13022,11 +13110,45 @@ def iniciar_interfaz():
                 fundido()
             w.bind("<Escape>", self.cerrar)
 
+            def dentro_de(m_, xr, yr):
+                w_ = getattr(m_, "w", None)
+                if w_ is None:
+                    return False
+                x0, y0 = w_.winfo_rootx(), w_.winfo_rooty()
+                return x0 <= xr <= x0 + w_.winfo_width() and y0 <= yr <= y0 + w_.winfo_height()
+
+            def de_arriba(xr, yr):
+                """el menu de arriba (padre, abuelo...) que esta bajo el mouse, o None."""
+                m_ = self.padre
+                while m_ is not None:
+                    if dentro_de(m_, xr, yr):
+                        return m_
+                    m_ = m_.padre
+                return None
+
             def afuera(ev):
-                x0, y0 = w.winfo_rootx(), w.winfo_rooty()
-                if not (x0 <= ev.x_root <= x0 + w.winfo_width() and y0 <= ev.y_root <= y0 + w.winfo_height()):
-                    self.cerrar()
+                if dentro_de(self, ev.x_root, ev.y_root):
+                    return
+                if de_arriba(ev.x_root, ev.y_root) is not None:
+                    return "break"  # se atiende al soltar
+                self.cerrar_todo()
             w.bind("<ButtonPress>", afuera, add="+")
+
+            def mover_afuera(ev):  # con el submenu abierto, el mouse sobre el menu de arriba sigue funcionando
+                if ev.widget is cv_:
+                    return
+                m_ = de_arriba(ev.x_root, ev.y_root)
+                if m_ is not None and getattr(m_, "mover_y", None):
+                    m_.mover_y(ev.y_root - m_.w.winfo_rooty() - 1)
+
+            def soltar_afuera(ev):
+                if ev.widget is cv_:
+                    return
+                m_ = de_arriba(ev.x_root, ev.y_root)
+                if m_ is not None and getattr(m_, "ejecutar_y", None):
+                    m_.ejecutar_y(ev.y_root - m_.w.winfo_rooty() - 1)
+            w.bind("<Motion>", mover_afuera, add="+")
+            w.bind("<ButtonRelease-1>", soltar_afuera, add="+")
             w.after(30, lambda: (w.focus_force(), w.grab_set()) if self.w is w else None)
 
     def menu_contextual(padre=None):
@@ -17743,6 +17865,9 @@ def iniciar_interfaz():
         t_ = pest[i]
         if i == vis["act"] and ocupado_msg():
             return
+        if preguntar and t_.get("bloqueada") and not messagebox.askyesno(
+                NOMBRE, f"«{t_['nombre']}» está bloqueada.\n\n¿Cerrarla igual?", parent=raiz):
+            return  # v5.7.6
         if preguntar and not confirmar_cierre(t_):
             return
         recordar_ultima_pag(t_)  # v5.5.4
@@ -17800,6 +17925,8 @@ def iniciar_interfaz():
             nom = t_["nombre"] if len(t_["nombre"]) <= max_txt else t_["nombre"][:max_txt - 1] + "…"
             if tiene_organizado(t_):
                 nom = "● " + nom  # tiene paginas organizadas sin procesar
+            if t_.get("bloqueada"):
+                nom = "🔒 " + nom  # v5.7.6
             l_ = ctk.CTkLabel(f_, text=nom, font=F(12, "bold" if activa else "normal"),
                               text_color=C["texto"] if activa else C["texto2"], cursor="hand2")
             l_.pack(side="left", padx=(12, 4), pady=3)
@@ -17869,8 +17996,24 @@ def iniciar_interfaz():
         cerrar_pestana(i, False)
         v_estado.set(f"«{t_['nombre']}» se abrió en otra ventana de PdFOL.")
 
+    def bloquear_pestana(i):
+        """v5.7.6: una pestaña bloqueada no se cierra con el boton de cerrar PdFOL (se cierran las demas) ni sin
+        preguntar; si se sale igual, se vuelve a abrir la proxima vez."""
+        if not 0 <= i < len(pest):
+            return
+        t_ = pest[i]
+        t_["bloqueada"] = not t_.get("bloqueada")
+        guardar_bloqueadas()
+        almacen.guardar()
+        dibujar_pestanas()
+        v_estado.set(f"«{t_['nombre']}» " + ("bloqueada: al cerrar PdFOL se cierran las demás y esta queda abierta."
+                                              if t_["bloqueada"] else "desbloqueada."))
+
     def menu_pestana(ev, i):
         m_ = menu_contextual(raiz)
+        t_m = pest[i]
+        m_.add_command(label="Desbloquear pestaña" if t_m.get("bloqueada") else "Bloquear pestaña",
+                       command=lambda: bloquear_pestana(i))
         m_.add_command(label="Abrir en otra ventana", command=lambda: abrir_en_otra_ventana(i))
         if len(pest) > 1:
             m_.add_command(label="Comparar con la activa", command=lambda: comparar(vis["act"], i),
@@ -19550,7 +19693,27 @@ def iniciar_interfaz():
             pass
         os._exit(0)
 
+    def guardar_bloqueadas():
+        almacen.datos["bloqueadas"] = [t_["ruta"] for t_ in pest if t_.get("bloqueada")]
+
     def al_cerrar():
+        bloq_ = [t_ for t_ in pest if t_.get("bloqueada")]
+        libres_ = [t_ for t_ in pest if not t_.get("bloqueada")]
+        if bloq_ and libres_ and not app["ocupado"]:
+            # v5.7.6: con pestañas bloqueadas, el boton de cerrar cierra solo las demas (la ventana queda abierta)
+            for t_ in libres_:
+                if t_ in pest:
+                    cerrar_pestana(pest.index(t_))
+            if any(not t_.get("bloqueada") for t_ in pest):
+                return  # alguna no se quiso cerrar (cambios sin guardar)
+            v_estado.set(f"Se cerraron las pestañas sin bloquear. Quedan {len(bloq_)} bloqueada(s): para salir de PdFOL, "
+                         "cerrá de nuevo.")
+            return
+        if bloq_ and not app["ocupado"]:
+            if not messagebox.askyesno(NOMBRE, f"Hay {len(bloq_)} pestaña(s) bloqueada(s).\n\n¿Salir de PdFOL igual? "
+                                               "Se vuelven a abrir la próxima vez.", parent=raiz):
+                return
+        guardar_bloqueadas()
         if app["ocupado"]:
             if not messagebox.askyesno(NOMBRE, "Hay un proceso en curso. ¿Cancelarlo y salir?"):
                 return
@@ -19785,6 +19948,17 @@ def iniciar_interfaz():
 
     app["soltar"] = activar_soltar()
     dibujar_pestanas()
+    if not VENTANA_EXTRA:  # v5.7.6: las pestañas bloqueadas vuelven a abrirse
+        for r_b in list(almacen.datos.get("bloqueadas") or []):
+            if os.path.isfile(r_b):
+                try:
+                    abrir_pestana(r_b)
+                    t_b = next((x for x in pest if os.path.normcase(x["ruta"]) == os.path.normcase(r_b)), None)
+                    if t_b:
+                        t_b["bloqueada"] = True
+                except Exception:
+                    pass
+        dibujar_pestanas()
     pag_n = arg_valor("--pdfol-pagina")
     if pag_n is not None:
         app["sin_preg_ult"] = True  # v5.7.1: ventana aparte: abre en la pagina que se estaba viendo

@@ -1,3 +1,11 @@
+## PdFOL v5.7.6 · by Meneses999
+
+- Arreglado: al pasar a **otro monitor** ya no aparece la tarjeta «Proceso» en el visor.
+- Nuevo: **bloquear pestañas** (clic derecho en la pestaña): el botón de cerrar PdFOL cierra las demás y las bloqueadas quedan.
+- **Clic derecho como en Windows:** los grupos se abren al pasar el mouse, sin hacer clic.
+
+**Descarga:** `PdFOL_v5.7.6_portable.zip` (sin instalar) o `PdFOL_v5.7.6_instalador.exe`.
+
 ## PdFOL v5.7.5 · by Meneses999
 
 - **Organizar:** cartel corto de páginas seleccionadas («2/42 pág. selec.»).
