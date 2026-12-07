@@ -363,12 +363,17 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.7.6"
-VERSION_INTERNA = "5.7.6"
+VERSION = "v5.8.0"
+VERSION_INTERNA = "5.8.0"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.8.0", [
+        "Temas nuevos en Apariencia › Color del tema: «Fluent» (estilo Windows 11, azul vivo), «Profesional» "
+        "(barra azul marino, blanco y gris) y «Grafito» (gris oscuro, ideal con el modo Oscuro). Cada uno tiene "
+        "su versión clara y oscura. Se aplican al volver a abrir PdFOL.",
+    ]),
     ("v5.7.6", [
         "Arreglado: al pasar la ventana a otro monitor aparecía la tarjeta «Proceso» abajo de las miniaturas (y "
         "podían aparecer otras partes escondidas).",
@@ -896,6 +901,11 @@ def pantalla_de_inicio():
         tarjeta, borde, texto, texto2, acento, suave = (
             ("#232A27", "#3A4640", "#E6ECE8", "#9FB0A6", "#9FB0A6", "#2C3531") if oscuro else
             ("#FFFFFF", "#D5DFD9", "#1F2A25", "#66766D", "#5F7D6C", "#E5EDE8"))
+    elif _pref_guardada("tema", "Azul gris") in TEMAS:
+        k_ = 1 if oscuro else 0
+        pal_ = TEMAS[_pref_guardada("tema", "Azul gris")]
+        tarjeta, borde, texto, texto2, acento, suave = (pal_[c_][k_] for c_ in
+                                                        ("tarjeta", "borde", "texto", "texto2", "acento", "suave"))
 
     def hx(c_):
         c_ = c_.lstrip("#")
@@ -4215,6 +4225,29 @@ TEMAS = {
         "acento": ("#5F7D6C", "#6F8A7B"), "acento_h": ("#4F6B5C", "#62796C"), "suave": ("#E5EDE8", "#2C3531"),
         "suave_h": ("#D8E3DC", "#36403B"), "campo": ("#F2F6F3", "#1D2321"),
     },
+    # v5.8.0: las 3 propuestas de estilo como temas (se pueden quitar o sumar en otras versiones)
+    "Fluent": {  # A · estilo Windows 11, azul vivo
+        "lat_ini": ("#F3F6FA", "#20252D"), "lat_fin": ("#E3E9F2", "#1A1E25"), "lat_sel": ("#D3DEF2", "#2C3A55"),
+        "fondo": ("#EEF2F7", "#1B1F27"), "tarjeta": ("#FFFFFF", "#242A33"), "borde": ("#D8E0EA", "#333B47"),
+        "linea": ("#E5EAF1", "#2C333D"), "texto": ("#1B2433", "#E8ECF2"), "texto2": ("#64748B", "#98A3B3"),
+        "acento": ("#2563EB", "#4C8DF6"), "acento_h": ("#1D4ED8", "#3B7BE6"), "suave": ("#E8EEF8", "#2B323D"),
+        "suave_h": ("#DBE5F5", "#343C48"), "campo": ("#F5F7FB", "#1F242C"),
+    },
+    "Profesional": {  # B · franja azul marino, blanco y gris neutro
+        "lat_ini": ("#1E2A44", "#1E2A44"), "lat_fin": ("#E5E7EB", "#161B26"), "lat_sel": ("#DBE4F3", "#2A3752"),
+        "fondo": ("#F3F4F6", "#161B26"), "tarjeta": ("#FFFFFF", "#1E2533"), "borde": ("#E5E7EB", "#2E3747"),
+        "linea": ("#EEF0F3", "#283040"), "texto": ("#111827", "#E5E9F0"), "texto2": ("#6B7280", "#97A1B2"),
+        "acento": ("#1E40AF", "#5B84E8"), "acento_h": ("#1E3A8A", "#4A73D6"), "suave": ("#EEF2F7", "#263042"),
+        "suave_h": ("#E2E8F0", "#2F3A4F"), "campo": ("#F9FAFB", "#1A202C"),
+        "barra_txt": ("#FFFFFF", "#FFFFFF"), "barra_oscura": (True, True),
+    },
+    "Grafito": {  # C · gris grafito (pensado para el modo Oscuro)
+        "lat_ini": ("#E9EBEF", "#14171C"), "lat_fin": ("#DADDE3", "#111318"), "lat_sel": ("#D0D6E2", "#2E3440"),
+        "fondo": ("#F2F3F5", "#14171C"), "tarjeta": ("#FFFFFF", "#1E222A"), "borde": ("#DCDFE5", "#2A2F38"),
+        "linea": ("#E8EAEE", "#23272F"), "texto": ("#1C1F24", "#E6E9EF"), "texto2": ("#6B7280", "#9AA3B2"),
+        "acento": ("#3F6FD8", "#5B8DEF"), "acento_h": ("#335FC0", "#4A7BDC"), "suave": ("#E9ECF1", "#252A33"),
+        "suave_h": ("#DEE2E9", "#2E3440"), "campo": ("#F6F7F9", "#191C22"),
+    },
 }
 
 
@@ -4234,6 +4267,8 @@ def tema_guardado():
 
 def aplicar_tema(nombre):
     """Cambia la paleta antes de armar la ventana."""
+    C.pop("barra_txt", None)
+    C.pop("barra_oscura", None)
     C.update(TEMAS.get(nombre, TEMAS["Azul gris"]))
 
 
@@ -6353,14 +6388,14 @@ def _tenir_barra_titulo(ventana, oscuro):
         ventana.update_idletasks()
         hwnd = ctypes.windll.user32.GetParent(ventana.winfo_id())
         dwm = ctypes.windll.dwmapi.DwmSetWindowAttribute
-        valor = ctypes.c_int(1 if oscuro else 0)
+        valor = ctypes.c_int(1 if C.get("barra_oscura", (False, True))[1 if oscuro else 0] else 0)
         for attr in (20, 19):  # modo oscuro (Win10 2004+ / versiones anteriores)
             if dwm(hwnd, attr, ctypes.byref(valor), ctypes.sizeof(valor)) == 0:
                 break
         r, g, b = _hex(C["lat_ini"][1 if oscuro else 0])
         cap = ctypes.c_int(r | (g << 8) | (b << 16))
         dwm(hwnd, 35, ctypes.byref(cap), ctypes.sizeof(cap))        # color de la barra (Win11)
-        r, g, b = _hex(C["texto"][1 if oscuro else 0])
+        r, g, b = _hex(C.get("barra_txt", C["texto"])[1 if oscuro else 0])
         txt = ctypes.c_int(r | (g << 8) | (b << 16))
         dwm(hwnd, 36, ctypes.byref(txt), ctypes.sizeof(txt))        # color del titulo (Win11)
         esquinas = ctypes.c_int(2)

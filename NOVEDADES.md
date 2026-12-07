@@ -1,3 +1,9 @@
+## PdFOL v5.8.0 · by Meneses999
+
+- **Temas nuevos** en Apariencia › Color del tema: **Fluent**, **Profesional** y **Grafito** (cada uno en claro y oscuro).
+
+**Descarga:** `PdFOL_v5.8.0_portable.zip` (sin instalar) o `PdFOL_v5.8.0_instalador.exe`.
+
 ## PdFOL v5.7.6 · by Meneses999
 
 - Arreglado: al pasar a **otro monitor** ya no aparece la tarjeta «Proceso» en el visor.
