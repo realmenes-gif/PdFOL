@@ -363,12 +363,18 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.8.2"
-VERSION_INTERNA = "5.8.2"
+VERSION = "v5.8.3"
+VERSION_INTERNA = "5.8.3"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.8.3", [
+        "Nuevo: Duplicar página (Inicio y Documento › Páginas, clic derecho en Organizar, en las miniaturas y en "
+        "Página ▸ del visor). Con varias elegidas en Organizar, las duplica todas.",
+        "Texto (nuevo o cambiado): fondo del recuadro Transparente, Blanco u «Otro color…» (en ⋯ de la barra del texto).",
+        "Arreglado: el recuadro del número de página tenía las esquinas blancas en el tema Negro.",
+    ]),
     ("v5.8.2", [
         "Siguiente y Anterior (en Marcas) ahora tienen flechas.",
         "Arreglado: con los temas nuevos la pantalla de inicio no abría (no salieron la v5.8.0 ni la v5.8.1).",
@@ -4462,6 +4468,8 @@ GLIFOS = {
     "imagen_g": [_rect(3.5, 4.5, 20.5, 19.5), _arco(8.5, 9.5, 1.8, 0, 360, 12), [(3.5, 17), (9, 12), (13, 15.5),
                                                                                 (16, 13), (20.5, 17)]],
     "extraer": [[(14, 7), (14, 3), (4, 3), (4, 21), (14, 21), (14, 17)], [(9, 12), (21, 12)], [(17, 8), (21, 12), (17, 16)]],
+    "duplicar": [[(9, 7), (20, 7), (20, 21), (9, 21), (9, 7)], [(5, 17), (5, 3), (16, 3)], [(14.5, 11), (14.5, 17)],
+                 [(11.5, 14), (17.5, 14)]],  # v5.8.3
     "hoja_blanca": [[(14, 3), (5, 3), (5, 21), (19, 21), (19, 8), (14, 3)], [(14, 3), (14, 8), (19, 8)],
                     [(12, 11), (12, 18)], [(8.5, 14.5), (15.5, 14.5)]],
     "word": [_rect(4.5, 3, 19.5, 21), [(7.5, 8.5), (9.5, 16), (12, 10.5), (14.5, 16), (16.5, 8.5)]],
@@ -5599,6 +5607,16 @@ def partir_renglones(txt, it_, ancho=None, con_fin=False):
     """Renglones del texto (ajustados al ancho, si hay). con_fin: (renglon, es_el_ultimo_del_parrafo)."""
     out = [(l_, f_) for _i, l_, f_ in renglones_indices(txt, it_, ancho)]
     return out if con_fin else [l_ for l_, _f in out]
+
+
+def rgb_fondo(it_):
+    """v5.8.3: fondo del recuadro de texto: None (transparente), True (blanco, como antes) o un color «#RRGGBB»."""
+    f_ = it_.get("fondo")
+    if not f_:
+        return None
+    if isinstance(f_, str) and len(f_) == 7:
+        return tuple(int(f_[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    return (1, 1, 1)
 
 
 INTERLINEADOS = {"Original": None, "1": 1.0, "1,15": 1.15, "1,5": 1.5, "2": 2.0}
@@ -7136,6 +7154,7 @@ def iniciar_interfaz():
     COLOR_ICONO.update(resaltar="#EAB308", cambiar="#0284C7", agregar="#0284C7")
     v_pag_bar = tk.StringVar(value="")
     e_pag_bar = ctk.CTkEntry(cinta, textvariable=v_pag_bar, width=42, height=26, corner_radius=6, font=F(12),
+                             bg_color=C["tarjeta"],  # v5.8.3: sin esquinas blancas (tema Negro)
                              justify="center", fg_color=C["campo"], border_color=C["borde"], text_color=C["texto"])
     e_pag_bar.bind("<Return>", lambda e: ir_inf("bar"))
 
@@ -7224,7 +7243,7 @@ def iniciar_interfaz():
                    "firmar": "#7C3AED", "organizar_g": "#06B6D4", "extraer": "#2563EB", "unir": "#0891B2", "hoja_blanca": "#10B981",
                    "girar_izq": "#475569", "girar_der": "#475569", "eliminar": "#DC2626", "comparar": "#0D9488",
                    "aplanar": "#8B5CF6", "foliar": "#F59E0B", "comprimir": "#10B981", "word": "#2B579A",
-                   "excel": "#217346", "imagen_g": "#D97706", "marcar_g": "#EF4444", "flecha_sig": "#EF4444", "flecha_ant": "#EF4444", "pagina": "#3B82F6", "perfil": "#EC4899", "apariencia": "#64748B",
+                   "excel": "#217346", "imagen_g": "#D97706", "marcar_g": "#EF4444", "flecha_sig": "#EF4444", "duplicar": "#0EA5E9", "flecha_ant": "#EF4444", "pagina": "#3B82F6", "perfil": "#EC4899", "apariencia": "#64748B",
                    "ayuda": "#2563EB", "acerca": "#475569", "novedades": "#F59E0B", "actualizar": "#16A34A",
                    "ancho": "#475569", "una": "#475569", "continua": "#475569", "dos": "#475569",
                    "completa": "#475569", "miniaturas": "#475569", "marcadores": "#475569", "zoom_mas": "#475569",
@@ -7347,6 +7366,9 @@ def iniciar_interfaz():
                                  ("hoja_blanca", "Hoja en blanco", "hoja_blanca", lambda: insertar_blanca(), False, "g",
                                   "Agregar una hoja en blanco después de la que estás viendo, del mismo tamaño que la "
                                   "siguiente"),
+                                 ("duplicar", "Duplicar página", "duplicar", lambda: duplicar_paginas(), False, "g",
+                                  "Una copia de la página que estás viendo (o de las elegidas en Organizar), justo "
+                                  "después"),
                                  ("unir", "Unir PDFs", "unir", lambda: cinta_unir(), False, "g",
                                   "Juntar varios PDF en uno"),
                                  ("girar_izq", "Girar izq.", "girar_izq", lambda: menu_girar(-90), False, "p",
@@ -7377,6 +7399,9 @@ def iniciar_interfaz():
                                  ("hoja_blanca", "Hoja en blanco", "hoja_blanca", lambda: insertar_blanca(), False, "g",
                                   "Agregar una hoja en blanco después de la que estás viendo, del mismo tamaño que la "
                                   "siguiente"),
+                                 ("duplicar", "Duplicar página", "duplicar", lambda: duplicar_paginas(), False, "g",
+                                  "Una copia de la página que estás viendo (o de las elegidas en Organizar), justo "
+                                  "después"),
                                  ("unir", "Unir PDFs", "unir", lambda: cinta_unir(), False, "g",
                                   "Juntar varios PDF en uno")]),
                     ("Procesar", [("foliar", "Foliar", "foliar", lambda: cinta_panel("foliar"), panel == "foliar",
@@ -8462,7 +8487,8 @@ def iniciar_interfaz():
         t = Tarjeta(p, 3)
         t.fila("Interlineado", menu(t, list(INTERLINEADOS), v_tinter, 110, cmd=lambda _v: estilo_texto_cambio()),
                ayuda="«Original»: el del PDF (o 1,25 en texto nuevo)")
-        t.fila("Fondo blanco", switch(t, v_tfondo), ayuda="Tapa lo que hay debajo (texto nuevo)")
+        t.fila("Fondo del recuadro", switch(t, v_tfondo),
+               ayuda="Tapa lo que hay debajo (texto nuevo o cambiado). Blanco u otro color: en ⋯ de la barra del texto")
         texto_col["puntos"] = []
         seccion(p, "Editar", 5)
         t = Tarjeta(p, 6)
@@ -9808,6 +9834,8 @@ def iniciar_interfaz():
             sub_b.add_command(label="Antes de lo elegido" if n_ else "Al principio",
                               command=lambda: insertar_blanca(min(org["sel"]) if org["sel"] else 0))
             m_.add_cascade(label="Insertar hoja en blanco", menu=sub_b)
+            m_.add_command(label=f"Duplicar ({n_})" if n_ > 1 else "Duplicar página", command=lambda: duplicar_paginas(),
+                           state=hay_sel)  # v5.8.3
         m_.add_separator()
         m_.add_command(label="Girar ↺", command=lambda: org_girar(-90), state=hay_sel)
         m_.add_command(label="Girar ↻", command=lambda: org_girar(90), state=hay_sel)
@@ -12282,6 +12310,8 @@ def iniciar_interfaz():
                     s_b.add_command(label=f"Después de la página {i + 1}", command=lambda i__=i: insertar_blanca(i__ + 1))
                     s_b.add_command(label=f"Antes de la página {i + 1}", command=lambda i__=i: insertar_blanca(i__))
                     s_g.add_cascade(label="Insertar hoja en blanco", menu=s_b)
+                    s_g.add_command(label="Duplicar página", command=lambda i__=i: duplicar_paginas(  # v5.8.3
+                        sorted(org["sel"]) if multi_ else [i__]))
                 s_g.add_command(label="Seleccionar todo el texto", command=lambda: seleccionar_pagina(self),
                                 acelerador="Ctrl+A")
                 if not oc_ and (es_escaneo(ruta, pag) or caracteres_de(ruta, pag) == []):
@@ -12707,6 +12737,8 @@ def iniciar_interfaz():
         sub_b.add_command(label="Después de esta", command=lambda: insertar_blanca(max(org["sel"]) + 1))
         sub_b.add_command(label="Antes de esta", command=lambda: insertar_blanca(min(org["sel"])))
         m_.add_cascade(label="Insertar hoja en blanco", menu=sub_b)
+        m_.add_command(label=f"Duplicar ({n_})" if n_ > 1 else "Duplicar página",
+                       command=lambda: duplicar_paginas(sorted(org["sel"])))  # v5.8.3
         sub = menu_contextual(m_)
         otras = [(k_, t_) for k_, t_ in enumerate(pest) if k_ != vis["act"]]
         for k_, t_ in otras:
@@ -12789,6 +12821,48 @@ def iniciar_interfaz():
         cm_ = 2.54 / 72
         v_estado.set(f"Hoja en blanco agregada como página {pos + 1} ({w_ * cm_:.1f} × {h_ * cm_:.1f} cm, como la "
                      f"{'siguiente' if pos < n_ else 'anterior'}) · Ctrl+Z la quita · Guardar la deja en el PDF.")
+
+    def duplicar_paginas(indices=None):
+        """v5.8.3: copia las paginas (la que se ve o las elegidas en Organizar) y las pone justo despues de la ultima.
+        Cada copia es un archivo propio (como la hoja en blanco): lo que se le ponga a una no aparece en la otra."""
+        if not pest or not org.get("orden"):
+            v_estado.set("Abrí un PDF para duplicar una página.")
+            return
+        n_ = len(org["orden"])
+        if indices is None:
+            if app["pagina"] == "organizar" and org.get("sel"):
+                indices = sorted(org["sel"])
+            else:
+                indices = [vista_activa().pag]
+        indices = [i for i in sorted(set(indices)) if 0 <= i < n_]
+        if not indices:
+            return
+        import tempfile as _tf
+        c_ = os.path.join(_tf.gettempdir(), "PdFOL_blancas")
+        os.makedirs(c_, exist_ok=True)
+        lista = []
+        try:
+            for k_, i in enumerate(indices):
+                fid, pg_, giro = org["orden"][i]
+                arch = os.path.join(c_, f"copia_{os.getpid()}_{int(time.time() * 1000)}_{k_}.pdf")
+                with fitz.open(org["fuentes"][fid]) as d_, fitz.open() as d2:
+                    d2.insert_pdf(d_, from_page=pg_, to_page=pg_)
+                    d2.save(arch)
+                lista.append((arch, 0, giro))
+        except Exception as e:
+            v_estado.set(f"No se pudo duplicar: {e}")
+            return
+        pos = indices[-1] + 1
+        org_insertar(lista, pos)
+        for w__ in vistas:
+            w__.lay_k = None
+        visor_pedir_dibujo()
+        mini_pedir_dibujo()
+        if app["pagina"] == "visor":
+            raiz.after(250, lambda: vista_activa().ir(pos))
+        txt_ = (f"Página {indices[0] + 1} duplicada (la copia es la {pos + 1})" if len(indices) == 1
+                else f"{len(indices)} páginas duplicadas (las copias van desde la {pos + 1})")
+        v_estado.set(txt_ + " · Ctrl+Z la quita · Guardar la deja en el PDF.")
 
     def insignia_en(v_, ev):
         cx_, cy_ = v_.cv.canvasx(ev.x), v_.cv.canvasy(ev.y)
@@ -15566,7 +15640,8 @@ def iniciar_interfaz():
     def estilo_panel():
         return {"fam": v_tfuente.get(), "neg": bool(v_tneg.get()), "cur": bool(v_tcur.get()),
                 "sub": bool(v_tsub.get()), "tach": bool(v_ttach.get()), "alin": ALINEAS.get(v_talin.get(), "izq"),
-                "interlin": INTERLINEADOS.get(v_tinter.get()), "fondo": bool(v_tfondo.get())}
+                "interlin": INTERLINEADOS.get(v_tinter.get()),
+                "fondo": (texto_col.get("fondo_hex") or "#FFFFFF") if v_tfondo.get() else False}
 
     def sincronizar_panel(it_):
         """Al elegir un texto en la hoja, el panel muestra su fuente, tamaño y color."""
@@ -15577,7 +15652,9 @@ def iniciar_interfaz():
             v_tcur.set(bool(it_.get("cur")))
             v_tsub.set(bool(it_.get("sub")))
             v_ttach.set(bool(it_.get("tach")))
-            v_tfondo.set(bool(it_.get("fondo")))
+            f_ = it_.get("fondo")
+            texto_col["fondo_hex"] = f_ if isinstance(f_, str) else "#FFFFFF"
+            v_tfondo.set(bool(f_))
             v_talin.set({v__: k__ for k__, v__ in ALINEAS.items()}.get(it_.get("alin", "izq"), "Izq."))
             v_tinter.set({v__: k__ for k__, v__ in INTERLINEADOS.items()}.get(it_.get("interlin"), "Original"))
             v_ttam.set(("%g" % round(it_["tam"], 1)).replace(".", ","))
@@ -16661,6 +16738,21 @@ def iniciar_interfaz():
         barras_flot[vista] = {"w": b_, "fuentes": m_f, "base": fuentes_}
         return barras_flot[vista]
 
+    def fondo_texto(hex_):
+        """v5.8.3: pone el fondo del recuadro (None = elegir el color)."""
+        if hex_ is None:
+            from tkinter import colorchooser
+            r_ = colorchooser.askcolor(color=texto_col.get("fondo_hex") or "#FFFFFF", title="Color del fondo",
+                                       parent=raiz)
+            if not r_ or not r_[1]:
+                return
+            hex_ = r_[1].upper()
+        texto_col["fondo_hex"] = hex_
+        if v_tfondo.get():
+            estilo_texto_cambio()
+        else:
+            v_tfondo.set(True)
+
     def menu_mas_texto(boton_):
         """⋯ de la barra: interlineado, fondo blanco, tomar parrafo o renglon, duplicar y quitar."""
         m_ = menu_contextual(raiz)
@@ -16669,8 +16761,16 @@ def iniciar_interfaz():
             m_.add_command(label=("✓  " if v_tinter.get() == n_ else "     ") + n_,
                            command=lambda n__=n_: (v_tinter.set(n__), estilo_texto_cambio()))
         m_.add_separator()
-        m_.add_command(label=("✓  " if v_tfondo.get() else "     ") + "Fondo blanco (texto nuevo)",
-                       command=lambda: v_tfondo.set(not v_tfondo.get()))
+        # v5.8.3: fondo del recuadro (texto nuevo y texto cambiado): transparente, blanco u otro color
+        m_.add_titulo("Fondo del recuadro")
+        hex_ = (texto_col.get("fondo_hex") or "#FFFFFF").upper()
+        m_.add_command(label=("✓  " if not v_tfondo.get() else "     ") + "Transparente",
+                       command=lambda: v_tfondo.set(False))
+        m_.add_command(label=("✓  " if v_tfondo.get() and hex_ == "#FFFFFF" else "     ") + "Blanco",
+                       command=lambda: fondo_texto("#FFFFFF"))
+        m_.add_command(label=("✓  " if v_tfondo.get() and hex_ != "#FFFFFF" else "     ") + "Otro color…",
+                       punto=hex_ if v_tfondo.get() and hex_ != "#FFFFFF" else None,
+                       command=lambda: fondo_texto(None))
         m_.add_titulo("Al cambiar, tomar")
         for n_ in ("Párrafo", "Renglón"):
             m_.add_command(label=("✓  " if v_talc.get() == n_ else "     ") + n_,
@@ -17605,8 +17705,9 @@ def iniciar_interfaz():
                 fb_ = tuple(v_ / 255 for v_ in item.get("fondo_borrar", (255, 255, 255)))
                 for rb_ in item.get("rects_borrar") or [item["rect_orig"]]:  # tapa el texto original en la vista
                     pg.draw_rect(fitz.Rect(rb_) - (r_.x0, r_.y0, r_.x0, r_.y0), color=None, fill=fb_)
-            elif item.get("fondo") and item["tipo"] != "reemplazo":
-                pg.draw_rect(pg.rect, color=None, fill=(1, 1, 1))
+            fbt_ = rgb_fondo(item)  # v5.8.3: fondo del recuadro (blanco u otro color), tambien al cambiar texto
+            if fbt_:
+                pg.draw_rect(pg.rect, color=None, fill=fbt_)
             dibujar_texto(pg, item, lambda q_: fitz.Point(q_) - r_.tl)
             pix = pg.get_pixmap(matrix=fitz.Matrix(z, z), alpha=True)
             img = Image.frombytes("RGBa", (pix.width, pix.height), pix.samples).convert("RGBA")  # MuPDF da alfa premultiplicado
@@ -17632,6 +17733,8 @@ def iniciar_interfaz():
             fb_ = tuple(v_ / 255 for v_ in it_.get("fondo_borrar", (255, 255, 255)))
             for rb_ in it_.get("rects_borrar") or [it_["rect_orig"]]:
                 pg.draw_rect(fitz.Rect(rb_) * dm, color=None, fill=fb_, overlay=True)
+            if rgb_fondo(it_):  # v5.8.3
+                pg.draw_rect(fitz.Rect(caja_texto(it_)) * dm, color=None, fill=rgb_fondo(it_), overlay=True)
             dibujar_texto(pg, it_, lambda q_: fitz.Point(q_) * dm, pg.rotation)
         if reemplazos:  # se borra el texto original (sin tocar dibujos ni imagenes) y se escribe el nuevo
             # v5.3: como Nitro: se sacan del contenido SOLO las letras de esos renglones (lo demas queda igual).
@@ -17644,6 +17747,8 @@ def iniciar_interfaz():
                 pg.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE, graphics=fitz.PDF_REDACT_LINE_ART_NONE,
                                     text=fitz.PDF_REDACT_TEXT_REMOVE)
             for it_ in reemplazos:
+                if rgb_fondo(it_):  # v5.8.3: el recuadro con fondo de color
+                    pg.draw_rect(fitz.Rect(caja_texto(it_)) * dm, color=None, fill=rgb_fondo(it_), overlay=True)
                 dibujar_texto(pg, it_, lambda q_: fitz.Point(q_) * dm, pg.rotation)
         for it_ in items_:
             if it_["tipo"] == "firma" and not it_.get("borrada"):
@@ -17662,8 +17767,8 @@ def iniciar_interfaz():
                 pg.insert_image(fitz.Rect(it_["rect"]) * dm, filename=it_["archivo"], rotate=pg.rotation,
                                 overlay=not it_.get("detras"))  # v5.6.0: «Detrás del texto» = de fondo
             elif it_["tipo"] == "texto_n":
-                if it_.get("fondo"):
-                    pg.draw_rect(fitz.Rect(it_["rect"]) * dm, color=None, fill=(1, 1, 1), overlay=True)
+                if rgb_fondo(it_):
+                    pg.draw_rect(fitz.Rect(it_["rect"]) * dm, color=None, fill=rgb_fondo(it_), overlay=True)
                 dibujar_texto(pg, it_, lambda q_: fitz.Point(q_) * dm, pg.rotation)
 
     def preguntar_resaltes(rutas, que):

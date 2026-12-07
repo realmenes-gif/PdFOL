@@ -1,3 +1,11 @@
+## PdFOL v5.8.3 · by Meneses999
+
+- **Duplicar página** (cinta, Organizar, miniaturas y clic derecho en el visor).
+- **Fondo del recuadro de texto**: transparente, blanco u otro color, también al cambiar texto.
+- Arreglado el recuadro del número de página en el tema Negro.
+
+**Descarga:** `PdFOL_v5.8.3_portable.zip` (sin instalar) o `PdFOL_v5.8.3_instalador.exe`.
+
 ## PdFOL v5.8.2 · by Meneses999
 
 - **Temas que cambian los íconos:** Fluent, Profesional, Grafito y el nuevo **Negro** (íconos de línea en degradado de colores).
