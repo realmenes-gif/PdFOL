@@ -108,3 +108,16 @@ jobs:
         with:
           name: iphone-capturas
           path: capturas/
+      - name: Borrar la prueba anterior
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete ios-prueba --repo "${{ github.repository }}" --yes || true
+      - name: Subir las capturas (borrador privado)
+        if: always()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-prueba
+          name: PdFOL iPhone (prueba)
+          draft: true
+          files: capturas/*
