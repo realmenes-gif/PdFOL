@@ -1,0 +1,132 @@
+{
+ "formato": 1,
+ "id": "nordico",
+ "nombre": "Nórdico",
+ "version": 1,
+ "minimo": "5.9.0",
+ "minimo_android": "1.9",
+ "autor": "Meneses999",
+ "descripcion": "Inspirado en la paleta Nord: grafito azulado y nieve, azules escarcha e íconos en tonos aurora suaves.",
+ "solo_oscuro": false,
+ "colores": {
+  "lat_ini": [
+   "#E5E9F0",
+   "#2E3440"
+  ],
+  "lat_fin": [
+   "#D8DEE9",
+   "#272C36"
+  ],
+  "lat_sel": [
+   "#C9D3E3",
+   "#434C5E"
+  ],
+  "fondo": [
+   "#ECEFF4",
+   "#2E3440"
+  ],
+  "tarjeta": [
+   "#F8F9FB",
+   "#3B4252"
+  ],
+  "borde": [
+   "#D8DEE9",
+   "#434C5E"
+  ],
+  "linea": [
+   "#E5E9F0",
+   "#3B4252"
+  ],
+  "texto": [
+   "#2E3440",
+   "#ECEFF4"
+  ],
+  "texto2": [
+   "#4C566A",
+   "#AEB7C6"
+  ],
+  "acento": [
+   "#5E81AC",
+   "#88C0D0"
+  ],
+  "acento_h": [
+   "#4C6F99",
+   "#8FBCBB"
+  ],
+  "suave": [
+   "#E5E9F0",
+   "#434C5E"
+  ],
+  "suave_h": [
+   "#D8DEE9",
+   "#4C566A"
+  ],
+  "campo": [
+   "#FFFFFF",
+   "#353B48"
+  ]
+ },
+ "barra_oscura": [
+  false,
+  true
+ ],
+ "iconos": {
+  "estilo": "fluent",
+  "radio": 0.26,
+  "opacidad": 58,
+  "colores": {
+   "abrir": "#5E81AC",
+   "guardar_como": "#5E81AC",
+   "imprimir": "#81A1C1",
+   "buscar": "#5E81AC",
+   "mano": "#81A1C1",
+   "seleccionar": "#81A1C1",
+   "resaltar": "#EBCB8B",
+   "area": "#EBCB8B",
+   "libre": "#EBCB8B",
+   "cambiar": "#81A1C1",
+   "agregar": "#81A1C1",
+   "firmar": "#B48EAD",
+   "organizar_g": "#88C0D0",
+   "extraer": "#5E81AC",
+   "unir": "#88C0D0",
+   "hoja_blanca": "#8FBCBB",
+   "girar_izq": "#81A1C1",
+   "girar_der": "#81A1C1",
+   "eliminar": "#BF616A",
+   "comparar": "#8FBCBB",
+   "aplanar": "#B48EAD",
+   "foliar": "#D08770",
+   "comprimir": "#8FBCBB",
+   "word": "#5E81AC",
+   "excel": "#A3BE8C",
+   "imagen_g": "#D08770",
+   "marcar_g": "#BF616A",
+   "flecha_sig": "#BF616A",
+   "duplicar": "#88C0D0",
+   "dividir": "#D08770",
+   "flecha_ant": "#BF616A",
+   "pagina": "#5E81AC",
+   "perfil": "#BF616A",
+   "apariencia": "#81A1C1",
+   "ayuda": "#5E81AC",
+   "acerca": "#81A1C1",
+   "novedades": "#D08770",
+   "actualizar": "#A3BE8C",
+   "ancho": "#81A1C1",
+   "una": "#81A1C1",
+   "continua": "#81A1C1",
+   "dos": "#81A1C1",
+   "completa": "#81A1C1",
+   "miniaturas": "#81A1C1",
+   "marcadores": "#81A1C1",
+   "zoom_mas": "#81A1C1",
+   "deshacer": "#81A1C1",
+   "rehacer": "#81A1C1",
+   "herramientas": "#88C0D0",
+   "minis": "#88C0D0",
+   "marcar": "#D08770",
+   "compartir": "#8FBCBB"
+  }
+ }
+}

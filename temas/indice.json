@@ -2,6 +2,16 @@
  "formato": 1,
  "temas": [
   {
+   "id": "nordico",
+   "nombre": "Nórdico",
+   "version": 1,
+   "minimo": "5.9.0",
+   "minimo_android": "1.9",
+   "descripcion": "Inspirado en la paleta Nord: grafito azulado y nieve, azules escarcha e íconos en tonos aurora suaves.",
+   "archivo": "nordico.json",
+   "vista": "nordico.png"
+  },
+  {
    "id": "oceano",
    "nombre": "Océano",
    "version": 1,
