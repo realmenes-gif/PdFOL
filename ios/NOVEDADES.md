@@ -1,3 +1,9 @@
+## PdFOL para iPhone v1.9.1 · by Meneses999
+
+- **Mucho más rápido**: las hojas las dibuja el motor de PDF de iOS (como el «motor rápido» de Android), en segundo plano. El zoom alto dibuja solo la parte que se ve.
+- **Deslizar del sistema**: el scroll es el de iOS, con su inercia (más fluido).
+- **Ícono nuevo**: solo la silueta del husky, con versión para modo oscuro y teñido.
+
 ## PdFOL para iPhone v1.9 · by Meneses999
 
 Primera versión para iPhone y iPad (iOS 18 en adelante): la misma app de Android.

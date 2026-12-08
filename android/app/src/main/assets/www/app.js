@@ -2,9 +2,13 @@
 // Usa pdf.js (dibujo, texto, busqueda y marcas), pdf-lib (para estampar la firma al guardar)
 // y MuPDF (para cambiar el texto del PDF; se carga solo al usarlo).
 
-const VERSION = "1.9";
+const VERSION = "1.9.1";
 const REPO = "realmenes-gif/PdFOL";
 const CAMBIOS = [
+  ["1.9.1", [
+    "iPhone: las hojas las dibuja el motor de PDF de iOS (mucho más rápido) y el deslizar es el del sistema, con su inercia.",
+    "iPhone: ícono nuevo, solo la silueta del husky (con versión para modo oscuro y teñido).",
+  ]],
   ["1.9", [
     "Temas (los mismos de PdFOL de Windows): Fluent, Profesional, Grafito y Negro, además de Azul gris y Verde gris. Cada tema cambia los colores y el estilo de los íconos.",
     "Tienda de temas (Apariencia › Tienda de temas): temas nuevos sin actualizar la app. Internet solo para verlos y bajarlos.",
