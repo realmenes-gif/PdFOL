@@ -1,3 +1,9 @@
+## PdFOL v5.9.3 · by Meneses999
+
+- **Imprimir por rango**: acepta «1–5», «1 al 5», «del 1 al 5», «5-1», «1 y 3», «8-» (hasta el final). Si algo no se entiende, dice qué parte.
+
+**Descarga:** `PdFOL_v5.9.3_portable.zip` (sin instalar) o `PdFOL_v5.9.3_instalador.exe`.
+
 ## PdFOL v5.9.2 · by Meneses999
 
 - **Dividir documento**: cada N páginas, por rangos, una por página o por marcadores.

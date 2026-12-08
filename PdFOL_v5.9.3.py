@@ -363,12 +363,17 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.9.2"
-VERSION_INTERNA = "5.9.2"
+VERSION = "v5.9.3"
+VERSION_INTERNA = "5.9.3"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.9.3", [
+        "Imprimir por rango (y Foliar, Extraer, Dividir, A imagen): ahora entiende «1–5» (guion largo), «1 al 5», "
+        "«del 1 al 5», «1 a 5», «5-1», «1 y 3», «8-» (de la 8 al final) y rangos separados por espacios. Si algo no "
+        "se entiende, dice qué parte.",
+    ]),
     ("v5.9.2", [
         "Nuevo: Dividir documento (Inicio y Documento › Páginas, menú Archivo y Todas las herramientas): parte el "
         "PDF en varios archivos cada N páginas, por rangos (1-5, 6-12, 13: cada grupo un archivo), una por página o "
@@ -1313,17 +1318,39 @@ def _tramos(pags):
     return out
 
 
+def normalizar_rangos(texto):
+    """v5.9.3: acepta las formas comunes de escribir un rango: «1-5», «1–5» (guion largo, el que pone Word),
+    «1 al 5», «del 1 al 5», «1 a 5», «1 hasta 5», «1..5», «1 y 3»; las partes van separadas por coma, punto y coma
+    o espacios («1-5 8 10»)."""
+    import re as _re
+    t_ = (texto or "").lower()
+    t_ = _re.sub(r"[\u2010-\u2015\u2212]", "-", t_)                 # guiones largos
+    t_ = _re.sub(r"\bp[aá]g(?:ina)?s?\.?", " ", t_)                    # «pág.», «páginas»
+    t_ = _re.sub(r"\bdel?\b", " ", t_)                                  # «del 1 al 5»
+    t_ = _re.sub(r"\s*(?:\.\.|\bal\b|\ba\b|\bhasta\b)\s*", "-", t_)  # «1 al 5», «1..5»
+    t_ = _re.sub(r"\s*\by\b\s*", ",", t_)                              # «1 y 3»
+    t_ = _re.sub(r"\s*-\s*", "-", t_)
+    t_ = _re.sub(r"[;\s]+", ",", t_.strip())
+    return [x for x in t_.split(",") if x]
+
+
 def parsear_paginas(texto, n):
+    """Paginas (0..n-1) de un texto como «1-5, 8». Lanza ValueError con la parte que no se entiende."""
     res = set()
-    for parte in (texto or "").replace(";", ",").split(","):
-        parte = parte.strip()
-        if not parte:
-            continue
-        if "-" in parte:
-            a, b = parte.split("-", 1)
-            res.update(p - 1 for p in range(int(a), int(b) + 1) if 1 <= p <= n)
-        elif 1 <= int(parte) <= n:
-            res.add(int(parte) - 1)
+    for parte in normalizar_rangos(texto):
+        try:
+            if "-" in parte.strip("-"):
+                a, b = parte.split("-", 1)
+                a, b = int(a), int(b)
+                if a > b:
+                    a, b = b, a  # «5-1» = «1-5»
+                res.update(p - 1 for p in range(a, b + 1) if 1 <= p <= n)
+            elif parte.endswith("-") and parte[:-1].isdigit():  # «8-»: de la 8 al final
+                res.update(range(int(parte[:-1]) - 1, n))
+            elif 1 <= int(parte) <= n:
+                res.add(int(parte) - 1)
+        except ValueError:
+            raise ValueError(f"No entiendo «{parte}»")
     return res
 
 
@@ -18988,8 +19015,10 @@ def iniciar_interfaz():
                 return list(sel)
             if c_ == "Rango":
                 try:
+                    imp["rango_error"] = ""
                     return sorted(parsear_paginas(v_rango.get(), n))
-                except ValueError:
+                except ValueError as e_:
+                    imp["rango_error"] = str(e_)
                     return []
             return list(range(n))
 
@@ -19006,7 +19035,12 @@ def iniciar_interfaz():
                 pp = papel_de_pagina(w0, h0, v_papel.get())
                 cuenta[pp] = cuenta.get(pp, 0) + copias
             if not ids:
-                v_cuenta.set("No hay páginas para imprimir: revisá el rango.")
+                if v_cuales.get() == "Rango" and not v_rango.get().strip():
+                    v_cuenta.set("Escribí el rango, por ejemplo 1-5, 8 (o «1 al 5»).")
+                elif imp.get("rango_error"):
+                    v_cuenta.set(f"{imp['rango_error']}. Escribí rangos como 1-5, 8 o «1 al 5».")
+                else:
+                    v_cuenta.set(f"Ese rango no tiene páginas del documento (tiene {n}).")
             else:
                 v_cuenta.set(f"{len(ids)} página(s) × {copias} copia(s)\n" +
                              "  ·  ".join(f"{c_} hojas {pp.lower() if pp != 'A3' else 'A3'}" for pp, c_ in cuenta.items()))
