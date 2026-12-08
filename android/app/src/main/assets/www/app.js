@@ -95,6 +95,8 @@ const CAMBIOS = [
 ];
 
 const AN = window.PdfolAndroid || null; // puente con Android (no existe al probar en un navegador)
+const IOS = !!window.PDFOL_IOS; // v1.9: la misma app dentro de PdFOL para iPhone (el puente imita al de Android)
+const PLAT = IOS ? "iPhone" : "Android";
 const $ = (id) => document.getElementById(id);
 const raiz = document.documentElement;
 const esAncho = () => window.matchMedia("(min-width: 760px)").matches;
@@ -3361,7 +3363,7 @@ const esHex = (v) => typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v);
 function validarTema(d) {
   if (!d || typeof d !== "object" || typeof d.nombre !== "string" || !d.nombre.trim()) throw new Error("el archivo no es un tema de PdFOL");
   if ((d.formato || 1) > FORMATO_TEMA || (d.minimo_android && compararVersion(d.minimo_android, VERSION) > 0)) {
-    throw new Error(`necesita PdFOL para Android ${d.minimo_android || "más nuevo"} (Buscar actualizaciones)`);
+    throw new Error(`necesita PdFOL para ${PLAT} ${d.minimo_android || "más nuevo"} (Buscar actualizaciones)`);
   }
   const col = d.colores || {};
   for (const k of CLAVES_TEMA) {
@@ -3520,7 +3522,7 @@ async function tiendaTemas() {
       pD.textContent = e.descripcion || "";
       if (e.minimo_android && compararVersion(e.minimo_android, VERSION) > 0) {
         bI.textContent = "Necesita actualizar"; bI.disabled = true;
-        pD.textContent = `Este tema necesita PdFOL para Android ${e.minimo_android} o más nuevo.`;
+        pD.textContent = `Este tema necesita PdFOL para ${PLAT} ${e.minimo_android} o más nuevo.`;
       }
     };
     bI.onclick = async () => {
@@ -3551,7 +3553,7 @@ function verNovedades() {
 }
 function acercaDe() {
   dialogo({
-    titulo: `PdFOL v${VERSION} para Android`,
+    titulo: `PdFOL v${VERSION} para ${PLAT}`,
     html: `<p>Visor de PDF: buscar, marcar y firmar.<br><b>by Meneses999</b></p>
       <p>Las firmas quedan dibujadas en el PDF (firma manuscrita, no certificado digital).</p>
       <p style="font-size:12px">Usa pdf.js (Mozilla, licencia Apache 2.0), pdf-lib (licencia MIT) y MuPDF (Artifex, licencia AGPL 3.0) para cambiar texto.</p>${htmlCambios(CAMBIOS.slice(0, 1))}
@@ -3587,11 +3589,11 @@ async function buscarActualizacion(manual) {
     prefs.ultimaRevision = Date.now();
     let mejor = null;
     for (const rel of lista) {
-      const m = /^android-v(\d+(?:\.\d+)*)$/.exec(rel.tag_name || "");
+      const m = (IOS ? /^ios-v(\d+(?:\.\d+)*)$/ : /^android-v(\d+(?:\.\d+)*)$/).exec(rel.tag_name || "");
       if (!m || rel.draft) continue;
       let abi = "";
       try { abi = AN?.abi ? AN.abi() : ""; } catch (e) { /* nada */ }
-      const apks = (rel.assets || []).filter((a) => a.name.endsWith(".apk"));
+      const apks = (rel.assets || []).filter((a) => a.name.endsWith(IOS ? ".ipa" : ".apk"));
       const de32 = apks.find((a) => /32bits/i.test(a.name)), de64 = apks.find((a) => !/32bits/i.test(a.name));
       const apk = abi && !abi.startsWith("arm64") && de32 ? de32 : de64 || apks[0];
       if (apk && compararVersion(m[1], VERSION) > 0 && (!mejor || compararVersion(m[1], mejor.version) > 0)) {
@@ -3620,7 +3622,8 @@ async function ofrecerActualizacion() {
   const notas = n.notas.replace(/\*\*/g, "").split("\n").filter((l) => /^\s*[-*]/.test(l)).map((l) => l.replace(/^\s*[-*]\s*/, ""));
   const r = await dialogo({
     titulo: `Hay una versión nueva: v${n.version}`,
-    html: (notas.length ? `<ul>${notas.map((x) => `<li></li>`).join("")}</ul>` : "") + "<p>Se descarga el instalador; abrilo para actualizar. Tus firmas y preferencias se mantienen.</p>",
+    html: (notas.length ? `<ul>${notas.map((x) => `<li></li>`).join("")}</ul>` : "") + (IOS ? "<p>Se descarga el .ipa: instalalo con Sideloadly desde tu PC (igual que la primera vez). Tus firmas y preferencias se mantienen.</p>"
+      : "<p>Se descarga el instalador; abrilo para actualizar. Tus firmas y preferencias se mantienen.</p>"),
     botones: [["no", "Después"], ["si", "Descargar", true]],
     alAbrir: (d) => d.querySelectorAll("li").forEach((li, i) => { li.textContent = notas[i]; }),
   });
@@ -3663,7 +3666,7 @@ dibujarRecientes();
 marcarNueva();
 (async () => {
   // v1.6: el documento que llego se empieza a mostrar mientras se carga el visor (no despues)
-  const libs = cargarLibs().catch((e) => { aviso("No se pudo cargar el visor. Actualizá «Android System WebView» desde Play Store.", 15000); console.error(e); });
+  const libs = cargarLibs().catch((e) => { aviso(IOS ? "No se pudo cargar el visor. Actualizá iOS." : "No se pudo cargar el visor. Actualizá «Android System WebView» desde Play Store.", 15000); console.error(e); });
   if (AN) { await window.pdfolNativo.nuevos(); try { AN.listo(); } catch (e) { /* nada */ } }
   await libs;
   if (esAncho() && prefs.minis && tabAct()) alternarMinis();
