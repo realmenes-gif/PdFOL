@@ -2,6 +2,7 @@
 import UIKit
 import WebKit
 import UniformTypeIdentifiers
+import PDFKit
 
 /// Un PDF abierto: su archivo (con permiso de acceso si vino de Archivos) y si se puede guardar encima.
 final class DocAbierto {
@@ -57,7 +58,7 @@ final class VistaPrincipal: UIViewController, WKUIDelegate, WKNavigationDelegate
           };
           const o = {};
           ["modoOscuro", "colorBarras", "listo", "pendientes", "elegirArchivo", "nuevaEscritura", "escribirParte",
-           "terminarEscritura", "reabrir", "copiar", "abrirUrl", "telefono", "ultimoError"].forEach(function (m) {
+           "terminarEscritura", "reabrir", "copiar", "abrirUrl", "telefono", "ultimoError", "renderNativo"].forEach(function (m) {
             o[m] = function () { return llamar(m, Array.prototype.slice.call(arguments)); };
           });
           window.PdfolAndroid = o;
@@ -97,8 +98,15 @@ final class VistaPrincipal: UIViewController, WKUIDelegate, WKNavigationDelegate
 
     // MARK: - documentos
 
+    func docDe(_ id: String) -> DocAbierto? { docs[id] }  // (hilo principal)
+
     func datosDoc(_ id: String) -> Data? {
         guard let d = docs[id] else { return nil }
+        return VistaPrincipal.leer(d)
+    }
+
+    /// Lee el PDF (se puede llamar desde cualquier hilo).
+    static func leer(_ d: DocAbierto) -> Data? {
         let ok = d.conPermiso ? d.url.startAccessingSecurityScopedResource() : false
         defer { if ok { d.url.stopAccessingSecurityScopedResource() } }
         var datos: Data?
@@ -218,6 +226,8 @@ final class VistaPrincipal: UIViewController, WKUIDelegate, WKNavigationDelegate
             return "\(UIDevice.current.model) · iOS \(UIDevice.current.systemVersion)"
         case "ultimoError":
             return ultimoError
+        case "renderNativo":  // v1.9.1: las hojas las dibuja iOS (PDFKit), no pdf.js
+            return true
         default:
             return nil
         }
@@ -292,6 +302,7 @@ final class VistaPrincipal: UIViewController, WKUIDelegate, WKNavigationDelegate
                 escrito(t, false, "sinpermiso", nil)
                 return
             }
+            esquema.olvidar(d.id)
             escrito(t, true, "", ["id": d.id, "nombre": d.nombre])
         case "copia":
             guard let u = archivoTemporal(nombre, datos) else { escrito(t, false, "No se pudo guardar.", nil); return }
@@ -375,9 +386,22 @@ final class VistaPrincipal: UIViewController, WKUIDelegate, WKNavigationDelegate
     }
 }
 
-/// Sirve la app (carpeta www) y los PDFs abiertos (/doc/<id>) con la direccion pdfol://localhost/...
+/// Sirve la app (carpeta www), los PDFs abiertos (/doc/<id>) y las hojas dibujadas por iOS
+/// (/render/<id>/<pagina>?w=<ancho>[&x=&y=&cw=&ch=], lo mismo que el motor nativo de Android) en pdfol://localhost/...
 final class Esquema: NSObject, WKURLSchemeHandler {
     weak var vista: VistaPrincipal?
+    private var activas = Set<ObjectIdentifier>()  // tareas que la web todavia espera (solo en el hilo principal)
+    private let archivos = DispatchQueue(label: "pdfol.archivos", qos: .userInitiated, attributes: .concurrent)
+    private var motores: [String: Motor] = [:]
+
+    /// Un documento abierto en PDFKit, con su propia cola (PDFKit no se usa desde dos hilos a la vez).
+    final class Motor {
+        var doc: PDFDocument?
+        var fallo = false
+        let cola: DispatchQueue
+        init(_ id: String) { cola = DispatchQueue(label: "pdfol.motor.\(id)", qos: .userInitiated) }
+    }
+    private let candado = NSLock()
 
     static let tipos: [String: String] = [
         "html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "mjs": "text/javascript; charset=utf-8",
@@ -387,30 +411,118 @@ final class Esquema: NSObject, WKURLSchemeHandler {
         "txt": "text/plain; charset=utf-8",
     ]
 
-    func webView(_ webView: WKWebView, start tarea: WKURLSchemeTask) {
-        guard let url = tarea.request.url else { return }
-        var ruta = url.path
-        if ruta.isEmpty || ruta == "/" { ruta = "/index.html" }
-        var datos: Data?
-        var tipo = "application/octet-stream"
-        if ruta.hasPrefix("/doc/") {
-            let id = String(ruta.dropFirst(5)).removingPercentEncoding ?? ""
-            datos = vista?.datosDoc(id)
-            tipo = "application/pdf"
-        } else if !ruta.contains("..") {
-            let base = Bundle.main.resourceURL!.appendingPathComponent("www", isDirectory: true)
-            let f = base.appendingPathComponent(String(ruta.dropFirst()))
-            datos = try? Data(contentsOf: f)
-            tipo = Esquema.tipos[f.pathExtension.lowercased()] ?? tipo
-        }
-        let cab = ["Content-Type": tipo, "Content-Length": "\(datos?.count ?? 0)", "Access-Control-Allow-Origin": "*",
-                   "Cache-Control": "no-cache"]
-        let resp = HTTPURLResponse(url: url, statusCode: datos == nil ? 404 : 200, httpVersion: "HTTP/1.1",
-                                   headerFields: cab)!
-        tarea.didReceive(resp)
-        tarea.didReceive(datos ?? Data())
-        tarea.didFinish()
+    func olvidar(_ id: String) {  // el archivo cambio (se guardo): el motor lo vuelve a abrir
+        candado.lock(); motores.removeValue(forKey: id); candado.unlock()
     }
 
-    func webView(_ webView: WKWebView, stop tarea: WKURLSchemeTask) {}
+    private func motor(_ id: String) -> Motor {
+        candado.lock(); defer { candado.unlock() }
+        if let m = motores[id] { return m }
+        let m = Motor(id)
+        motores[id] = m
+        return m
+    }
+
+    func webView(_ webView: WKWebView, start tarea: WKURLSchemeTask) {
+        guard let url = tarea.request.url else { return }
+        activas.insert(ObjectIdentifier(tarea))
+        var ruta = url.path
+        if ruta.isEmpty || ruta == "/" { ruta = "/index.html" }
+        if ruta.hasPrefix("/render/") {
+            dibujar(url, ruta, tarea)
+            return
+        }
+        let doc = ruta.hasPrefix("/doc/") ? vista?.docDe(String(ruta.dropFirst(5)).removingPercentEncoding ?? "") : nil
+        archivos.async {
+            var datos: Data?
+            var tipo = "application/octet-stream"
+            if ruta.hasPrefix("/doc/") {
+                datos = doc.flatMap { VistaPrincipal.leer($0) }
+                tipo = "application/pdf"
+            } else if !ruta.contains("..") {
+                let base = Bundle.main.resourceURL!.appendingPathComponent("www", isDirectory: true)
+                let f = base.appendingPathComponent(String(ruta.dropFirst()))
+                datos = try? Data(contentsOf: f, options: .mappedIfSafe)
+                tipo = Esquema.tipos[f.pathExtension.lowercased()] ?? tipo
+            }
+            self.responder(tarea, url, datos, tipo, cache: false)
+        }
+    }
+
+    func webView(_ webView: WKWebView, stop tarea: WKURLSchemeTask) {
+        activas.remove(ObjectIdentifier(tarea))
+    }
+
+    private func responder(_ tarea: WKURLSchemeTask, _ url: URL, _ datos: Data?, _ tipo: String, cache: Bool) {
+        DispatchQueue.main.async {
+            guard self.activas.remove(ObjectIdentifier(tarea)) != nil else { return }  // la web ya no la quiere
+            var cab = ["Content-Type": tipo, "Content-Length": "\(datos?.count ?? 0)",
+                       "Access-Control-Allow-Origin": "*"]
+            cab["Cache-Control"] = cache ? "max-age=600" : "no-cache"
+            let resp = HTTPURLResponse(url: url, statusCode: datos == nil ? 404 : 200, httpVersion: "HTTP/1.1",
+                                       headerFields: cab)!
+            tarea.didReceive(resp)
+            tarea.didReceive(datos ?? Data())
+            tarea.didFinish()
+        }
+    }
+
+    private func dibujar(_ url: URL, _ ruta: String, _ tarea: WKURLSchemeTask) {
+        let seg = ruta.split(separator: "/").map(String.init)  // ["render", id, pagina]
+        guard seg.count >= 3, let pag = Int(seg[2]) else { responder(tarea, url, nil, "text/plain", cache: false); return }
+        let id = seg[1].removingPercentEncoding ?? seg[1]
+        var q: [String: Int] = [:]
+        for it in URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? [] {
+            if let v = it.value, let n = Int(v) { q[it.name] = n }
+        }
+        let m = motor(id)
+        let d = vista?.docDe(id)
+        m.cola.async {
+            // si la web ya no la espera (la hoja se fue de la pantalla), no se dibuja
+            let sigue = DispatchQueue.main.sync { self.activas.contains(ObjectIdentifier(tarea)) }
+            if sigue && m.doc == nil && !m.fallo {
+                if let d = d, let datos = VistaPrincipal.leer(d), let doc = PDFDocument(data: datos), !doc.isLocked {
+                    m.doc = doc
+                } else {
+                    m.fallo = true  // con contraseña o roto: la web vuelve a pdf.js para este documento
+                }
+            }
+            guard sigue, let pg = m.doc?.page(at: pag) else { self.responder(tarea, url, nil, "text/plain", cache: false); return }
+            let t0 = Date()
+            let jpg = autoreleasepool { Esquema.dibujarHoja(pg, w: q["w"] ?? 1000, x: q["x"] ?? 0, y: q["y"] ?? 0,
+                                                            cw: q["cw"] ?? 0, ch: q["ch"] ?? 0) }
+            NSLog("PdFOL motor: pag %d w=%d %@ en %.0f ms", pag + 1, q["w"] ?? 0, (q["cw"] ?? 0) > 0 ? "recorte" : "hoja",
+                  Date().timeIntervalSince(t0) * 1000)
+            self.responder(tarea, url, jpg, "image/jpeg", cache: true)
+        }
+    }
+
+    /// La hoja (o un recorte de ella, para el zoom alto) a w pixeles de ancho, en JPEG.
+    static func dibujarHoja(_ pg: PDFPage, w: Int, x: Int, y: Int, cw: Int, ch: Int) -> Data? {
+        let caja = pg.bounds(for: .cropBox)
+        let girada = (pg.rotation % 180) != 0
+        let pw = girada ? caja.height : caja.width, ph = girada ? caja.width : caja.height
+        guard pw > 0, ph > 0 else { return nil }
+        let ancho = CGFloat(max(1, min(8192, w)))
+        let k = ancho / pw
+        let alto = max(1, (ph * k).rounded())
+        let tam = cw > 0 && ch > 0 ? CGSize(width: min(cw, 4096), height: min(ch, 4096)) : CGSize(width: ancho, height: alto)
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1
+        fmt.opaque = true
+        let img = UIGraphicsImageRenderer(size: tam, format: fmt).image { c in
+            let cg = c.cgContext
+            UIColor.white.setFill()
+            cg.fill(CGRect(origin: .zero, size: tam))
+            cg.interpolationQuality = .high
+            cg.setShouldAntialias(true)
+            // del recorte a la hoja, de puntos a pixeles y del PDF (origen abajo) a la pantalla (origen arriba)
+            cg.translateBy(x: -CGFloat(x), y: -CGFloat(y))
+            cg.scaleBy(x: k, y: k)
+            cg.translateBy(x: 0, y: ph)
+            cg.scaleBy(x: 1, y: -1)
+            pg.draw(with: .cropBox, to: cg)
+        }
+        return img.jpegData(compressionQuality: 0.9)
+    }
 }

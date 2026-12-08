@@ -97,6 +97,7 @@ const CAMBIOS = [
 const AN = window.PdfolAndroid || null; // puente con Android (no existe al probar en un navegador)
 const IOS = !!window.PDFOL_IOS; // v1.9: la misma app dentro de PdFOL para iPhone (el puente imita al de Android)
 const PLAT = IOS ? "iPhone" : "Android";
+if (IOS) document.documentElement.classList.add("ios"); // v1.9.1: en iPhone el deslizar lo hace el sistema
 const $ = (id) => document.getElementById(id);
 const raiz = document.documentElement;
 const esAncho = () => window.matchMedia("(min-width: 760px)").matches;
@@ -1213,7 +1214,8 @@ function armarGestos(t) {
     } else if (e.touches.length === 1) {
       const p = e.touches[0];
       toque = { t: Date.now(), x: p.clientX, y: p.clientY, movio: frenada };
-      arrastre = propio(e) ? null : { x: p.clientX, y: p.clientY, activo: false, muestras: [[performance.now(), p.clientX, p.clientY]] };
+      // v1.9.1: en iPhone el deslizar (con su inercia) lo hace iOS, que es mas fluido que hacerlo desde aca
+      arrastre = propio(e) || IOS ? null : { x: p.clientX, y: p.clientY, activo: false, muestras: [[performance.now(), p.clientX, p.clientY]] };
     } else {
       toque = previo = null; arrastre = null;
     }

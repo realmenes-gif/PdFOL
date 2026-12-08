@@ -101,7 +101,17 @@ jobs:
           xcrun simctl terminate "$dev" com.meneses999.pdfol
           xcrun simctl launch "$dev" com.meneses999.pdfol --pdfol-js "window._pdfol.ev(\"prefs.tema='Fluent', guardarPrefs(), aplicarTema(), dibujarAcciones(), dialogoApariencia()\")"
           sleep 20; xcrun simctl io "$dev" screenshot capturas/3_inicio_apariencia.png
-          xcrun simctl spawn "$dev" log show --last 3m --predicate 'process == "PdFOL"' --style compact | tail -60 > capturas/log.txt || true
+          xcrun simctl terminate "$dev" com.meneses999.pdfol
+          for f in plano girado; do
+            cp android/prueba/$f.pdf /tmp/$f.pdf
+            xcrun simctl launch "$dev" com.meneses999.pdfol --pdfol-abrir /tmp/$f.pdf --pdfol-js "window._pdfol.ev(\"(prefs.tema='azul', guardarPrefs(), aplicarTema(), dibujarAcciones(), document.title = 'nativo=' + tabAct().nativo)\")"
+            sleep 20; xcrun simctl io "$dev" screenshot capturas/4_$f.png
+            xcrun simctl terminate "$dev" com.meneses999.pdfol
+          done
+          # zoom alto (recortes) en el plano
+          xcrun simctl launch "$dev" com.meneses999.pdfol --pdfol-abrir /tmp/plano.pdf --pdfol-js "window._pdfol.ev(\"zoomEn(tabAct(), tabAct().viewer.currentScale * 4, 200, 400)\")"
+          sleep 22; xcrun simctl io "$dev" screenshot capturas/5_plano_zoom.png
+          xcrun simctl spawn "$dev" log show --last 6m --predicate 'process == "PdFOL" AND eventMessage CONTAINS "PdFOL"' --style compact | tail -80 > capturas/log.txt || true
       - name: Guardar capturas
         if: always()
         uses: actions/upload-artifact@v4

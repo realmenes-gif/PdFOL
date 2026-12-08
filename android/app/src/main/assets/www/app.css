@@ -473,3 +473,6 @@ body.eligiendo .visor .textLayer, body.eligiendo .visor .textLayer span { -webki
 :root[data-barra="oscura"] #barra .accion.sel, :root[data-barra="oscura"] #barra .accion:active { background: rgba(255, 255, 255, .14); }
 .opciones.temas { display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px; }
 .opciones.temas .opcion { margin: 0 !important; min-width: 0; }
+/* v1.9.1: iPhone: el deslizar es el del sistema (con su inercia); el pellizco y el lapiz siguen siendo de PdFOL */
+:root.ios .visor { touch-action: pan-x pan-y; }
+:root.ios .visor.dibujando { touch-action: none; }
