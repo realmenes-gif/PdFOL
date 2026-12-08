@@ -96,10 +96,10 @@ jobs:
           xcrun simctl launch "$dev" com.meneses999.pdfol --pdfol-abrir /tmp/prueba.pdf
           sleep 25; xcrun simctl io "$dev" screenshot capturas/1_pdf.png
           xcrun simctl terminate "$dev" com.meneses999.pdfol
-          xcrun simctl launch "$dev" com.meneses999.pdfol --pdfol-abrir /tmp/prueba.pdf --pdfol-js "prefs.tema='Negro'; guardarPrefs(); aplicarTema(); dibujarAcciones(); entrarMarcar();"
+          xcrun simctl launch "$dev" com.meneses999.pdfol --pdfol-abrir /tmp/prueba.pdf --pdfol-js "window._pdfol.ev(\"prefs.tema='Negro', guardarPrefs(), aplicarTema(), dibujarAcciones(), entrarMarcar()\")"
           sleep 25; xcrun simctl io "$dev" screenshot capturas/2_negro_marcar.png
           xcrun simctl terminate "$dev" com.meneses999.pdfol
-          xcrun simctl launch "$dev" com.meneses999.pdfol --pdfol-js "prefs.tema='Fluent'; guardarPrefs(); aplicarTema(); dibujarAcciones(); dialogoApariencia();"
+          xcrun simctl launch "$dev" com.meneses999.pdfol --pdfol-js "window._pdfol.ev(\"prefs.tema='Fluent', guardarPrefs(), aplicarTema(), dibujarAcciones(), dialogoApariencia()\")"
           sleep 20; xcrun simctl io "$dev" screenshot capturas/3_inicio_apariencia.png
           xcrun simctl spawn "$dev" log show --last 3m --predicate 'process == "PdFOL"' --style compact | tail -60 > capturas/log.txt || true
       - name: Guardar capturas
