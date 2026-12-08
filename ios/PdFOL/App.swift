@@ -34,6 +34,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         if let i = args.firstIndex(of: "--pdfol-abrir"), i + 1 < args.count {
             vista.recibirArchivo(URL(fileURLWithPath: args[i + 1]), enSitio: false)
         }
+        if let i = args.firstIndex(of: "--pdfol-abrir-ensitio"), i + 1 < args.count {
+            vista.recibirArchivo(URL(fileURLWithPath: args[i + 1]), enSitio: true)
+        }
         if let i = args.firstIndex(of: "--pdfol-js"), i + 1 < args.count {
             vista.jsDePrueba = args[i + 1]
         }

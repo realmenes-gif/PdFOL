@@ -33,16 +33,36 @@ final class DocAbierto {
     func bytes() -> Data? {
         candado.lock(); defer { candado.unlock() }
         if let d = datos { return d }
+        if conPermiso && !accediendo { accediendo = url.startAccessingSecurityScopedResource() }
         var leido: Data?
-        var fallo: Error?
+        var fallos: [String] = []
+        // 1) lectura coordinada (lo correcto para archivos de Archivos, iCloud u otra app)
         var err: NSError?
-        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &err) { u in
-            do { leido = try Data(contentsOf: u) } catch { fallo = error }
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [.withoutChanges], error: &err) { u in
+            do { leido = try Data(contentsOf: u) } catch { fallos.append("1: \(error.localizedDescription)") }
+        }
+        if let e = err { fallos.append("1c: \(e.localizedDescription)") }
+        // 2) directa
+        if leido == nil {
+            do { leido = try Data(contentsOf: url) } catch { fallos.append("2: \(error.localizedDescription)") }
+        }
+        // 3) una copia propia (como cuando llega por «Compartir»)
+        if leido == nil {
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
+            var err2: NSError?
+            NSFileCoordinator().coordinate(readingItemAt: url, options: [.forUploading], error: &err2) { u in
+                do { try FileManager.default.copyItem(at: u, to: tmp); leido = try Data(contentsOf: tmp) }
+                catch { fallos.append("3: \(error.localizedDescription)") }
+            }
+            if let e = err2 { fallos.append("3c: \(e.localizedDescription)") }
+            try? FileManager.default.removeItem(at: tmp)
         }
         if leido == nil {
-            do { leido = try Data(contentsOf: url) } catch { fallo = fallo ?? error }
+            motivo = "No se pudo leer «\(nombre)» (permiso \(accediendo ? "sí" : "no")): " + fallos.joined(separator: " · ")
+            NSLog("PdFOL abrir: %@", motivo)
+        } else {
+            NSLog("PdFOL abrir: «%@» leído (%d bytes, permiso %@)", nombre, leido!.count, accediendo ? "sí" : "no")
         }
-        if leido == nil { motivo = "No se pudo leer «\(nombre)»: \((err ?? fallo.map { $0 as NSError })?.localizedDescription ?? "?")" }
         datos = leido
         return leido
     }
@@ -145,7 +165,6 @@ final class VistaPrincipal: UIViewController, WKUIDelegate, WKNavigationDelegate
         let id = UUID().uuidString
         let d = DocAbierto(id: id, url: url, nombre: url.lastPathComponent, escribible: escribible, conPermiso: conPermiso)
         docs[id] = d
-        if d.bytes() == nil { ultimoError = d.motivo }  // se lee ya, mientras el permiso esta recien dado
         return d
     }
 
@@ -167,8 +186,29 @@ final class VistaPrincipal: UIViewController, WKUIDelegate, WKNavigationDelegate
     /// Un PDF que llega de otra app: si se abre «en su sitio» se puede guardar encima; si es una copia (bandeja
     /// de entrada), al guardar se ofrece guardar una copia.
     func recibirArchivo(_ url: URL, enSitio: Bool) {
-        let d = registrar(url, escribible: enSitio, conPermiso: enSitio)
-        if isViewLoaded { encolar(d) } else { DispatchQueue.main.async { self.encolar(d) } }
+        abrirLeyendo(registrar(url, escribible: enSitio, conPermiso: enSitio))
+    }
+
+    /// v1.9.3: el PDF se lee en segundo plano (no en medio del selector de archivos que se cierra, ni en el hilo
+    /// principal) y, ya leido, se manda a la app. Si no se pudo, la app muestra el motivo.
+    private func abrirLeyendo(_ d: DocAbierto) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let ok = d.bytes() != nil
+            DispatchQueue.main.async {
+                if ok {
+                    self.encolar(d)
+                } else {
+                    self.ultimoError = d.motivo
+                    self.docs.removeValue(forKey: d.id)
+                    self.avisar(d.motivo)
+                }
+            }
+        }
+    }
+
+    private func avisar(_ texto: String) {
+        let js = "window._pdfol && window._pdfol.ev(\"aviso(\" + JSON.stringify(\(json(texto))) + \", 12000)\")"
+        if listo { web.evaluateJavaScript(js) } else { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.web.evaluateJavaScript(js) } }
     }
 
     // MARK: - puente (prompt sincronico)
@@ -282,7 +322,7 @@ final class VistaPrincipal: UIViewController, WKUIDelegate, WKNavigationDelegate
         guard let s = selector else { return }
         selector = nil
         if s.modo == "abrir" {
-            for u in urls { encolar(registrar(u, escribible: true, conPermiso: true)) }
+            for u in urls { abrirLeyendo(registrar(u, escribible: true, conPermiso: true)) }
         } else if let u = urls.first {  // guardar copia: el archivo nuevo queda abierto
             let d = registrar(u, escribible: true, conPermiso: true)
             escrito(s.token, true, "", ["id": d.id, "nombre": d.nombre, "uri": marcador(u, conPermiso: true),

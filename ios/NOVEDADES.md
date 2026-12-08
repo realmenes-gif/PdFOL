@@ -1,3 +1,7 @@
+## PdFOL para iPhone v1.9.3 · by Meneses999
+
+- **Arreglado**: no abría los PDF elegidos en el explorador de la app ni con «Abrir con» (solo con Compartir). Ahora el PDF se lee en segundo plano, con tres formas de leerlo (la última, una copia como la de Compartir). Si igual no se puede, la app muestra el motivo exacto.
+
 ## PdFOL para iPhone v1.9.2 · by Meneses999
 
 - **Arreglado**: no abría los PDF elegidos en Archivos o compartidos desde otra app. Ahora el PDF se lee al elegirlo (con el permiso de iOS recién dado) y el permiso queda abierto mientras el documento esté abierto.

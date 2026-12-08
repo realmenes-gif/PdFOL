@@ -93,7 +93,7 @@ jobs:
           xcrun simctl boot "$dev"; xcrun simctl bootstatus "$dev" -b
           xcrun simctl install "$dev" ios/buildsim/Debug-iphonesimulator/PdFOL.app
           cp android/prueba/prueba.pdf /tmp/prueba.pdf
-          xcrun simctl launch "$dev" com.meneses999.pdfol --pdfol-abrir /tmp/prueba.pdf
+          xcrun simctl launch "$dev" com.meneses999.pdfol --pdfol-abrir-ensitio /tmp/prueba.pdf
           sleep 25; xcrun simctl io "$dev" screenshot capturas/1_pdf.png
           xcrun simctl terminate "$dev" com.meneses999.pdfol
           xcrun simctl launch "$dev" com.meneses999.pdfol --pdfol-abrir /tmp/prueba.pdf --pdfol-js "window._pdfol.ev(\"prefs.tema='Negro', guardarPrefs(), aplicarTema(), dibujarAcciones(), entrarMarcar()\")"
