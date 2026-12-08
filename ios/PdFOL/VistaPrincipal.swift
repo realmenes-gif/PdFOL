@@ -192,9 +192,14 @@ final class VistaPrincipal: UIViewController, WKUIDelegate, WKNavigationDelegate
     /// v1.9.3: el PDF se lee en segundo plano (no en medio del selector de archivos que se cierra, ni en el hilo
     /// principal) y, ya leido, se manda a la app. Si no se pudo, la app muestra el motivo.
     private func abrirLeyendo(_ d: DocAbierto) {
+        var listoLeer = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12) {  // si iOS no entrega el archivo, se avisa
+            if !listoLeer { self.avisar("iOS todavía no entrega «\(d.nombre)». Si está en iCloud, esperá a que se descargue en Archivos y probá de nuevo.") }
+        }
         DispatchQueue.global(qos: .userInitiated).async {
             let ok = d.bytes() != nil
             DispatchQueue.main.async {
+                listoLeer = true
                 if ok {
                     self.encolar(d)
                 } else {
@@ -311,7 +316,8 @@ final class VistaPrincipal: UIViewController, WKUIDelegate, WKNavigationDelegate
     // MARK: - abrir
 
     private func abrirSelector() {
-        let p = UIDocumentPickerViewController(forOpeningContentTypes: [UTType.pdf], asCopy: false)
+        // v1.9.4: iOS entrega una copia propia (como «Compartir», el camino que siempre funciona)
+        let p = UIDocumentPickerViewController(forOpeningContentTypes: [UTType.pdf], asCopy: true)
         p.allowsMultipleSelection = true
         p.delegate = self
         selector = ("abrir", 0)
@@ -322,7 +328,7 @@ final class VistaPrincipal: UIViewController, WKUIDelegate, WKNavigationDelegate
         guard let s = selector else { return }
         selector = nil
         if s.modo == "abrir" {
-            for u in urls { abrirLeyendo(registrar(u, escribible: true, conPermiso: true)) }
+            for u in urls { abrirLeyendo(registrar(u, escribible: false, conPermiso: false)) }
         } else if let u = urls.first {  // guardar copia: el archivo nuevo queda abierto
             let d = registrar(u, escribible: true, conPermiso: true)
             escrito(s.token, true, "", ["id": d.id, "nombre": d.nombre, "uri": marcador(u, conPermiso: true),

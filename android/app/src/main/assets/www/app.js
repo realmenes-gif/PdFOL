@@ -2,9 +2,12 @@
 // Usa pdf.js (dibujo, texto, busqueda y marcas), pdf-lib (para estampar la firma al guardar)
 // y MuPDF (para cambiar el texto del PDF; se carga solo al usarlo).
 
-const VERSION = "1.9.3";
+const VERSION = "1.9.4";
 const REPO = "realmenes-gif/PdFOL";
 const CAMBIOS = [
+  ["1.9.4", [
+    "iPhone: los PDF del explorador de la app y de «Abrir con» llegan como copia (igual que con Compartir), que es lo que iOS siempre deja abrir. Guardar pregunta dónde (podés elegir el mismo archivo para reemplazarlo).",
+  ]],
   ["1.9.3", [
     "iPhone: arreglado, no abría los PDF elegidos en el explorador de la app ni con «Abrir con» (solo con Compartir). Ahora se leen en segundo plano y, si iOS no deja, se intenta con una copia; si igual no se puede, se muestra el motivo.",
   ]],

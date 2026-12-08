@@ -1,3 +1,9 @@
+## PdFOL para iPhone v1.9.4 · by Meneses999
+
+- **Abrir**: los PDF del explorador de la app y de «Abrir con» llegan como copia, igual que con Compartir (lo que iOS siempre deja abrir).
+- **Guardar** pregunta dónde guardar: podés elegir el mismo archivo para reemplazarlo.
+- Si iOS tarda en entregar un archivo (por ejemplo, de iCloud sin descargar), avisa.
+
 ## PdFOL para iPhone v1.9.3 · by Meneses999
 
 - **Arreglado**: no abría los PDF elegidos en el explorador de la app ni con «Abrir con» (solo con Compartir). Ahora el PDF se lee en segundo plano, con tres formas de leerlo (la última, una copia como la de Compartir). Si igual no se puede, la app muestra el motivo exacto.

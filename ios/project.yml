@@ -53,6 +53,6 @@ targets:
             CFBundleTypeRole: Editor
             LSHandlerRank: Alternate
             LSItemContentTypes: [com.adobe.pdf]
-        LSSupportsOpeningDocumentsInPlace: true
+        LSSupportsOpeningDocumentsInPlace: false  # v1.9.4: iOS entrega una copia (como Compartir)
         UIFileSharingEnabled: true
         UISupportsDocumentBrowser: false
