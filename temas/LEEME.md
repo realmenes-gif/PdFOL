@@ -10,7 +10,7 @@ Subir un tema nuevo **no necesita actualizar el programa**, salvo que use un est
 
 ## Formato del tema
 - `nombre`: como aparece en Apariencia. Si es igual al de un tema de fábrica, lo reemplaza.
-- `minimo`: versión de PdFOL que necesita (la tienda avisa «Necesita actualizar»).
+- `minimo`: versión de PdFOL de Windows que necesita; `minimo_android`: versión de la app de Android (la tienda avisa «Necesita actualizar»).
 - `solo_oscuro`: `true` lo deja siempre en modo oscuro.
 - `colores`: cada clave es `["#claro", "#oscuro"]`: `lat_ini` (barra de título), `lat_fin`, `lat_sel`, `fondo`,
   `tarjeta`, `borde`, `linea`, `texto`, `texto2`, `acento`, `acento_h`, `suave`, `suave_h`, `campo`, y opcional `barra_txt`.

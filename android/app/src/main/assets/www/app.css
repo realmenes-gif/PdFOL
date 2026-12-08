@@ -444,3 +444,32 @@ body.eligiendo .visor .textLayer, body.eligiendo .visor .textLayer span { -webki
   margin: 0 !important; background-color: #D32F2F !important; -webkit-mask: url("lib/images/editor-toolbar-delete.svg") center / contain no-repeat !important;
   mask: url("lib/images/editor-toolbar-delete.svg") center / contain no-repeat !important; }
 .visor .editToolbar .deleteButton::after { display: none !important; }
+/* v1.9: estilos de iconos de los temas (la barra de arriba). --c: color del icono */
+.accion .ic { background: var(--c, transparent); }
+:root[data-ic] .accion .ic { border-radius: var(--ic-radio, 8px); }
+:root[data-ic="fluent"] .accion .ic { background: color-mix(in srgb, var(--c) var(--ic-op, 18%), transparent); color: var(--c); border-radius: var(--ic-radio, 9px); }
+:root[data-ic="profesional"] .accion .ic { background: transparent; color: var(--c); }
+:root[data-ic="profesional"] .accion .ic svg { stroke-width: 1.7; width: 21px; height: 21px; }
+:root[data-ic="grafito"] .accion .ic { background: var(--ic-fondo, #2A2F38); color: var(--c); border-radius: var(--ic-radio, 50%); }
+:root[data-ic="grafito"] .accion .ic svg { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--c) 70%, transparent)); }
+:root[data-ic="negro"] .accion .ic { border: 1.6px solid transparent; border-radius: var(--ic-radio, 9px);
+  background: linear-gradient(var(--ic-fondo, #0C0C0C), var(--ic-fondo, #0C0C0C)) padding-box, linear-gradient(135deg, var(--c), var(--c2)) border-box; }
+:root[data-ic] .accion.mas .ic { background: transparent; border: 0; color: var(--texto); }
+.tienda-b { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 9px 14px; border-radius: 10px; border: 1px solid var(--borde); background: var(--suave); color: var(--texto); font: inherit; }
+.tienda-b svg { width: 18px; height: 18px; fill: none; stroke: var(--acento); stroke-width: 2; }
+.ayuda-tienda { font-size: 12px; color: var(--texto2); margin: 6px 0 0; }
+.tienda { display: flex; flex-direction: column; gap: 10px; max-height: 60vh; overflow: auto; }
+.tienda-tema { border: 1px solid var(--borde); border-radius: 12px; padding: 10px; background: var(--tarjeta); }
+.tienda-tema img { width: 100%; border-radius: 6px; display: block; margin-bottom: 8px; }
+.tienda-fila { display: flex; align-items: center; gap: 8px; }
+.tienda-fila b { flex: 1; }
+.tienda-fila button { padding: 7px 12px; border-radius: 8px; font: inherit; font-size: 13px; }
+.tienda-fila button[disabled] { opacity: .6; }
+:root[data-barra="oscura"] #barra { background: var(--lat-ini); border-bottom-color: transparent; }
+:root[data-barra="oscura"] #barra .logo-txt b, :root[data-barra="oscura"] #barra .accion span.et,
+:root[data-barra="oscura"] #barra .accion.mas .ic { color: var(--barra-txt, #fff); }
+:root[data-barra="oscura"] #barra .logo-txt small { color: color-mix(in srgb, var(--barra-txt, #fff) 70%, transparent); }
+:root[data-barra="oscura"] #barra .logo-txt i { color: #9DB4E8; }
+:root[data-barra="oscura"] #barra .accion.sel, :root[data-barra="oscura"] #barra .accion:active { background: rgba(255, 255, 255, .14); }
+.opciones.temas { display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px; }
+.opciones.temas .opcion { margin: 0 !important; min-width: 0; }

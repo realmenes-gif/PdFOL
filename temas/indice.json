@@ -8,7 +8,8 @@
    "minimo": "5.9.0",
    "descripcion": "Verde azulado y arena, fresco y claro. Íconos en círculo suave de su color.",
    "archivo": "oceano.json",
-   "vista": "oceano.png"
+   "vista": "oceano.png",
+   "minimo_android": "1.9"
   },
   {
    "id": "fluent",
@@ -17,7 +18,8 @@
    "minimo": "5.9.0",
    "descripcion": "Estilo Windows 11: claro y luminoso, azul vivo, cada ícono en un cuadrito suave de su color.",
    "archivo": "fluent.json",
-   "vista": "fluent.png"
+   "vista": "fluent.png",
+   "minimo_android": "1.9"
   },
   {
    "id": "profesional",
@@ -26,7 +28,8 @@
    "minimo": "5.9.0",
    "descripcion": "Barra azul marino, blanco y gris neutro. Íconos de trazo fino en un solo color.",
    "archivo": "profesional.json",
-   "vista": "profesional.png"
+   "vista": "profesional.png",
+   "minimo_android": "1.9"
   },
   {
    "id": "grafito",
@@ -35,7 +38,8 @@
    "minimo": "5.9.0",
    "descripcion": "Gris grafito moderno (ideal con el modo Oscuro). Íconos con un brillo suave.",
    "archivo": "grafito.json",
-   "vista": "grafito.png"
+   "vista": "grafito.png",
+   "minimo_android": "1.9"
   },
   {
    "id": "negro",
@@ -44,7 +48,8 @@
    "minimo": "5.9.0",
    "descripcion": "Todo negro, con íconos de línea en degradado de colores dentro de un cuadro con borde. Siempre oscuro.",
    "archivo": "negro.json",
-   "vista": "negro.png"
+   "vista": "negro.png",
+   "minimo_android": "1.9"
   }
  ]
 }

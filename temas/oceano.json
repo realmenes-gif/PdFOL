@@ -69,5 +69,6 @@
   "estilo": "fluent",
   "radio": 0.5,
   "opacidad": 50
- }
+ },
+ "minimo_android": "1.9"
 }

@@ -2,9 +2,13 @@
 // Usa pdf.js (dibujo, texto, busqueda y marcas), pdf-lib (para estampar la firma al guardar)
 // y MuPDF (para cambiar el texto del PDF; se carga solo al usarlo).
 
-const VERSION = "1.8.1";
+const VERSION = "1.9";
 const REPO = "realmenes-gif/PdFOL";
 const CAMBIOS = [
+  ["1.9", [
+    "Temas (los mismos de PdFOL de Windows): Fluent, Profesional, Grafito y Negro, además de Azul gris y Verde gris. Cada tema cambia los colores y el estilo de los íconos.",
+    "Tienda de temas (Apariencia › Tienda de temas): temas nuevos sin actualizar la app. Internet solo para verlos y bajarlos.",
+  ]],
   ["1.8.1", [
     "Arreglado: «Ir a la página» no iba a la página escrita con algunos teclados de Android. Ahora también sirve la tecla Ir del teclado.",
   ]],
@@ -166,6 +170,7 @@ const tabAct = () => pest[act] || null;
 // ---------------------------------------------------------------- tema
 const mqOscuro = window.matchMedia("(prefers-color-scheme: dark)");
 function esOscuro() {
+  try { if (temaActual().datos?.solo_oscuro) return true; } catch (e) { /* todavia cargando */ }
   if (prefs.modo === "oscuro") return true;
   if (prefs.modo === "claro") return false;
   try { if (AN && AN.modoOscuro) return AN.modoOscuro(); } catch (e) { /* nada */ }
@@ -175,6 +180,7 @@ function aplicarTema() {
   raiz.dataset.tema = prefs.tema === "verde" ? "verde" : "azul";
   if (esOscuro()) raiz.dataset.oscuro = ""; else delete raiz.dataset.oscuro;
   document.body.classList.toggle("noche", !!prefs.noche);
+  try { aplicarColoresTema(); } catch (e) { /* nada */ } // v1.9: temas de la tienda
   const cs = getComputedStyle(raiz);
   try { AN && AN.colorBarras(cs.getPropertyValue("--lat-ini").trim(), cs.getPropertyValue("--fondo").trim(), esOscuro()); } catch (e) { /* nada */ }
 }
@@ -264,7 +270,7 @@ function dibujarAcciones() {
     b.className = "accion" + (a.k === "mas" ? " mas" : "");
     b.dataset.k = a.k;
     b.setAttribute("aria-label", a.t);
-    b.innerHTML = `<span class="ic" style="background:${a.c || "transparent"}">${svg(a.i)}</span><span class="et">${a.t}</span>`;
+    b.innerHTML = `${iconoAccion(a)}<span class="et">${a.t}</span>`; // v1.9: segun el estilo del tema
     if (a.doc && !hayDoc) b.classList.add("apagado");
     const sel = (a.k === "buscar" && !$("busqueda").hidden) || (a.k === "marcar" && modo === "marcar")
       || (a.k === "firmar" && modo === "firma") || (a.k === "minis" && !$("miniaturas").hidden);
@@ -3337,23 +3343,206 @@ function dibujarRecientes() {
 }
 
 // ---------------------------------------------------------------- apariencia, novedades, acerca de, actualizaciones
+const TEMAS_FABRICA = {"Fluent": {"nombre": "Fluent", "version": 1, "solo_oscuro": false, "colores": {"lat_ini": ["#F3F6FA", "#20252D"], "lat_fin": ["#E3E9F2", "#1A1E25"], "lat_sel": ["#D3DEF2", "#2C3A55"], "fondo": ["#EEF2F7", "#1B1F27"], "tarjeta": ["#FFFFFF", "#242A33"], "borde": ["#D8E0EA", "#333B47"], "linea": ["#E5EAF1", "#2C333D"], "texto": ["#1B2433", "#E8ECF2"], "texto2": ["#64748B", "#98A3B3"], "acento": ["#2563EB", "#4C8DF6"], "acento_h": ["#1D4ED8", "#3B7BE6"], "suave": ["#E8EEF8", "#2B323D"], "suave_h": ["#DBE5F5", "#343C48"], "campo": ["#F5F7FB", "#1F242C"]}, "iconos": {"estilo": "fluent"}}, "Profesional": {"nombre": "Profesional", "version": 1, "solo_oscuro": false, "colores": {"lat_ini": ["#1E2A44", "#1E2A44"], "lat_fin": ["#E5E7EB", "#161B26"], "lat_sel": ["#DBE4F3", "#2A3752"], "fondo": ["#F3F4F6", "#161B26"], "tarjeta": ["#FFFFFF", "#1E2533"], "borde": ["#E5E7EB", "#2E3747"], "linea": ["#EEF0F3", "#283040"], "texto": ["#111827", "#E5E9F0"], "texto2": ["#6B7280", "#97A1B2"], "acento": ["#1E40AF", "#5B84E8"], "acento_h": ["#1E3A8A", "#4A73D6"], "suave": ["#EEF2F7", "#263042"], "suave_h": ["#E2E8F0", "#2F3A4F"], "campo": ["#F9FAFB", "#1A202C"], "barra_txt": ["#FFFFFF", "#FFFFFF"]}, "iconos": {"estilo": "profesional"}}, "Grafito": {"nombre": "Grafito", "version": 1, "solo_oscuro": false, "colores": {"lat_ini": ["#E9EBEF", "#14171C"], "lat_fin": ["#DADDE3", "#111318"], "lat_sel": ["#D0D6E2", "#2E3440"], "fondo": ["#F2F3F5", "#14171C"], "tarjeta": ["#FFFFFF", "#1E222A"], "borde": ["#DCDFE5", "#2A2F38"], "linea": ["#E8EAEE", "#23272F"], "texto": ["#1C1F24", "#E6E9EF"], "texto2": ["#6B7280", "#9AA3B2"], "acento": ["#3F6FD8", "#5B8DEF"], "acento_h": ["#335FC0", "#4A7BDC"], "suave": ["#E9ECF1", "#252A33"], "suave_h": ["#DEE2E9", "#2E3440"], "campo": ["#F6F7F9", "#191C22"]}, "iconos": {"estilo": "grafito"}}, "Negro": {"nombre": "Negro", "version": 1, "solo_oscuro": true, "colores": {"lat_ini": ["#000000", "#000000"], "lat_fin": ["#000000", "#000000"], "lat_sel": ["#1F1F1F", "#1F1F1F"], "fondo": ["#000000", "#000000"], "tarjeta": ["#0E0E0E", "#0E0E0E"], "borde": ["#262626", "#262626"], "linea": ["#1A1A1A", "#1A1A1A"], "texto": ["#F5F5F5", "#F5F5F5"], "texto2": ["#A3A3A3", "#A3A3A3"], "acento": ["#3B82F6", "#3B82F6"], "acento_h": ["#2563EB", "#2563EB"], "suave": ["#1A1A1A", "#1A1A1A"], "suave_h": ["#262626", "#262626"], "campo": ["#0A0A0A", "#0A0A0A"], "barra_txt": ["#FFFFFF", "#FFFFFF"]}, "iconos": {"estilo": "negro"}}};
+
+// ---------------------------------------------------------------- v1.9: temas (los mismos de PdFOL de Windows) y tienda
+// Un tema: colores [claro, oscuro] + estilo de iconos (clasico, fluent, profesional, grafito, negro) con sus ajustes.
+// Los de la tienda estan en GitHub (temas/indice.json) y se guardan en el telefono: funcionan sin conexion.
+const URL_TEMAS = "https://raw.githubusercontent.com/realmenes-gif/PdFOL/main/temas/";
+const FORMATO_TEMA = 1;
+const ESTILOS_ICONO = ["clasico", "fluent", "profesional", "grafito", "negro"];
+const CLAVES_TEMA = ["lat_ini", "lat_fin", "lat_sel", "fondo", "tarjeta", "borde", "linea", "texto", "texto2", "acento",
+  "acento_h", "suave", "suave_h", "campo"];
+const TEMAS_CSS = { azul: "Azul gris", verde: "Verde gris" }; // los de siempre (en app.css)
+let temasInstalados = {};
+try { temasInstalados = JSON.parse(localStorage.getItem("pdfol_temas") || "{}") || {}; } catch (e) { temasInstalados = {}; }
+function guardarTemasInstalados() { try { localStorage.setItem("pdfol_temas", JSON.stringify(temasInstalados)); } catch (e) { /* nada */ } }
+const esHex = (v) => typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v);
+function validarTema(d) {
+  if (!d || typeof d !== "object" || typeof d.nombre !== "string" || !d.nombre.trim()) throw new Error("el archivo no es un tema de PdFOL");
+  if ((d.formato || 1) > FORMATO_TEMA || (d.minimo_android && compararVersion(d.minimo_android, VERSION) > 0)) {
+    throw new Error(`necesita PdFOL para Android ${d.minimo_android || "más nuevo"} (Buscar actualizaciones)`);
+  }
+  const col = d.colores || {};
+  for (const k of CLAVES_TEMA) {
+    let v = col[k];
+    if (typeof v === "string") v = [v, v];
+    if (!Array.isArray(v) || v.length !== 2 || !v.every(esHex)) throw new Error(`color «${k}» no válido`);
+  }
+  const est = d.iconos?.estilo || "clasico";
+  if (!ESTILOS_ICONO.includes(est)) throw new Error(`usa íconos «${est}», que esta versión no sabe dibujar (Buscar actualizaciones)`);
+  return d;
+}
+function todosLosTemas() { // nombre -> tema (los de la tienda reemplazan a uno de fabrica con el mismo nombre)
+  const t = {};
+  for (const n of Object.values(TEMAS_CSS)) t[n] = null;
+  Object.assign(t, TEMAS_FABRICA);
+  for (const [n, d] of Object.entries(temasInstalados)) { try { t[n] = validarTema(d); } catch (e) { /* para otra version */ } }
+  return t;
+}
+function temaActual() { // {nombre, datos|null (css)}
+  const n = TEMAS_CSS[prefs.tema] || prefs.tema;
+  const todos = todosLosTemas();
+  if (!(n in todos)) return { nombre: "Azul gris", datos: null };
+  return { nombre: n, datos: todos[n] };
+}
+const pe = (nombre, def) => { const v = temaActual().datos?.iconos?.[nombre]; return v === undefined || v === null ? def : v; };
+function aclararHex(h, k) {
+  const n = parseInt(h.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const f = (v) => Math.round(v + (255 - v) * k);
+  return "#" + [f(r), f(g), f(b)].map((v) => v.toString(16).padStart(2, "0")).join("");
+}
+function girarTono(h, giro) { // para el degradado del tema Negro
+  const n = parseInt(h.slice(1), 16);
+  let r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+  let hh = 0, s = 0;
+  if (mx !== mn) {
+    const d = mx - mn; s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+    hh = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; hh /= 6;
+  }
+  hh = (hh + giro) % 1; s = Math.max(s, 0.65); const L = Math.min(Math.max(l, 0.55), 0.68);
+  const q = L < 0.5 ? L * (1 + s) : L + s - L * s, p = 2 * L - q;
+  const c = (t) => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+  return "#" + [c(hh + 1 / 3), c(hh), c(hh - 1 / 3)].map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join("");
+}
+function aplicarColoresTema() {
+  const { datos } = temaActual();
+  const st = raiz.style;
+  for (const k of CLAVES_TEMA) st.removeProperty("--" + k.replace("_", "-"));
+  st.removeProperty("--hoja-fondo");
+  delete raiz.dataset.ic;
+  delete raiz.dataset.barra;
+  for (const p of ["--ic-radio", "--ic-op", "--ic-fondo", "--barra-txt"]) st.removeProperty(p);
+  if (!datos) return;
+  const i = esOscuro() ? 1 : 0;
+  for (const k of CLAVES_TEMA) { let v = datos.colores[k]; if (typeof v === "string") v = [v, v]; st.setProperty("--" + k.replace("_", "-"), v[i]); }
+  // el fondo detras de las hojas: un poco mas oscuro que el fondo
+  const f = datos.colores.fondo[i], n = parseInt(f.slice(1), 16), k = esOscuro() ? 0.82 : 0.94;
+  st.setProperty("--hoja-fondo", "#" + [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v * k).toString(16).padStart(2, "0")).join(""));
+  // un tema con franja de titulo oscura (barra_txt, como Profesional): en Android toda la barra va de ese color
+  if (datos.colores.barra_txt) {
+    raiz.dataset.barra = "oscura";
+    const bt = datos.colores.barra_txt;
+    st.setProperty("--barra-txt", Array.isArray(bt) ? bt[i] : bt);
+  }
+  const ic = datos.iconos || {};
+  raiz.dataset.ic = ic.estilo || "clasico";
+  if (ic.radio !== undefined) st.setProperty("--ic-radio", `${Math.max(0, Math.min(0.5, +ic.radio)) * 100}%`);
+  if (ic.opacidad !== undefined) st.setProperty("--ic-op", `${Math.round(Math.max(0, Math.min(255, +ic.opacidad)) / 255 * 100)}%`);
+  if (ic.fondo_icono) { const v = Array.isArray(ic.fondo_icono) ? ic.fondo_icono[i] : ic.fondo_icono; if (esHex(v)) st.setProperty("--ic-fondo", v); }
+}
+// el icono de una accion segun el estilo del tema
+function iconoAccion(a) {
+  const est = raiz.dataset.ic || "clasico", osc = esOscuro();
+  let c = a.c || "transparent";
+  const ic = temaActual().datos?.iconos || {};
+  if (ic.colores && esHex(ic.colores[a.k])) c = ic.colores[a.k];
+  const mono = ic.mono ?? (est === "profesional" ? ["#1E3A5F", "#A9BCE6"] : null);
+  const viva = ic.viva ?? (est === "negro" ? ["#38BDF8", "#A78BFA", "#F472B6", "#34D399", "#FBBF24", "#FB7185", "#22D3EE", "#818CF8"] : null);
+  if (a.k === "mas" || c === "transparent") return `<span class="ic">${svg(a.i)}</span>`;
+  const verde = a.k === "guardar" && c === "#16A34A";
+  if (mono && !verde) c = raiz.dataset.barra === "oscura" ? "#C7D5F2" : Array.isArray(mono) ? mono[osc ? 1 : 0] : mono;
+  else if (viva && (c === "#64748B" || c === "#94A3B8")) c = viva[[...a.k].reduce((s, ch) => s + ch.charCodeAt(0), 0) % viva.length];
+  const acl = +(ic.aclarar_oscuro ?? (est === "grafito" ? 0.3 : 0));
+  if (acl && osc && esHex(c)) c = aclararHex(c, acl);
+  if (est === "negro") { // trazo y borde en degradado de dos colores
+    const c1 = girarTono(c, 0), c2 = girarTono(c, +(ic.tono ?? 0.13)), id = "gr-" + a.k;
+    const p = svg(`<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="2" y1="2" x2="22" y2="22"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>${a.i}`, `style="stroke:url(#${id})"`);
+    return `<span class="ic" style="--c:${c1};--c2:${c2}">${p}</span>`;
+  }
+  return `<span class="ic" style="--c:${c}">${svg(a.i)}</span>`;
+}
+// ---- Apariencia y tienda
 function dialogoApariencia() {
-  const op = (grupo, val, txt, muestra) => `<button class="opcion${prefs[grupo] === val ? " sel" : ""}" data-g="${grupo}" data-v="${val}">${muestra ? `<span class="muestra" style="background:${muestra}"></span>` : ""}<span>${txt}</span></button>`;
+  const todos = todosLosTemas(), act = temaActual().nombre;
+  const muestra = (n) => {
+    const d = todos[n];
+    if (!d) return n === "Verde gris" ? "#9FB0A6" : "#4C6F9F";
+    const i = (d.solo_oscuro || esOscuro()) ? 1 : 0;
+    return `linear-gradient(135deg, ${d.colores.lat_ini[i]} 0 50%, ${d.colores.acento[i]} 50% 100%)`;
+  };
+  const opTema = (n) => `<button class="opcion${n === act ? " sel" : ""}" data-g="tema" data-v="${n}"><span class="muestra" style="background:${muestra(n)}"></span><span>${n}</span></button>`;
+  const op = (grupo, val, txt) => `<button class="opcion${prefs[grupo] === val ? " sel" : ""}" data-g="${grupo}" data-v="${val}"><span>${txt}</span></button>`;
   dialogo({
     titulo: "Apariencia",
-    html: `<p>Color del tema</p><div class="opciones">${op("tema", "azul", "Azul gris", "#4C6F9F")}${op("tema", "verde", "Verde gris", "#9FB0A6")}</div>
-      <p style="margin-top:14px">Modo</p><div class="opciones">${op("modo", "auto", "Automático (como el teléfono)")}${op("modo", "claro", "Claro")}${op("modo", "oscuro", "Oscuro")}</div>`,
+    html: `<p>Tema</p><div class="opciones temas">${Object.keys(todos).map(opTema).join("")}</div>
+      <button class="suave tienda-b" id="b-tienda">${svg(ICO.apariencia)}<span>Tienda de temas</span></button>
+      <p class="ayuda-tienda">Temas nuevos sin actualizar la app. Internet solo para verlos y bajarlos.</p>
+      <p style="margin-top:14px">Modo</p><div class="opciones">${op("modo", "auto", "Automático (como el teléfono)")}${op("modo", "claro", "Claro")}${op("modo", "oscuro", "Oscuro")}</div>
+      ${todos[act]?.solo_oscuro ? '<p class="ayuda-tienda">Este tema siempre se ve en oscuro.</p>' : ""}`,
     botones: [["ok", "Listo", true]],
     alAbrir: (d) => {
       d.querySelectorAll(".opcion").forEach((b) => {
         b.onclick = () => {
-          prefs[b.dataset.g] = b.dataset.v; guardarPrefs(); aplicarTema();
+          const v = b.dataset.v;
+          prefs[b.dataset.g] = b.dataset.g === "tema" ? (Object.keys(TEMAS_CSS).find((k) => TEMAS_CSS[k] === v) || v) : v;
+          guardarPrefs(); aplicarTema(); dibujarAcciones();
           d.querySelectorAll(`.opcion[data-g="${b.dataset.g}"]`).forEach((x) => x.classList.toggle("sel", x === b));
         };
       });
+      d.querySelector("#b-tienda").onclick = () => { cerrarCapas(); tiendaTemas(); };
     },
   });
 }
+async function bajarTema(nombre, binario) {
+  const r = await fetch(URL_TEMAS + nombre + "?v=" + Math.floor(Date.now() / 60000), { cache: "no-store" });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return binario ? r.blob() : r.json();
+}
+async function tiendaTemas() {
+  dialogo({ titulo: "Tienda de temas", html: '<div id="tienda" class="tienda"><p class="ayuda-tienda">Buscando temas…</p></div>', botones: [["ok", "Listo", true]] });
+  const caja = $("tienda");
+  let indice;
+  try { indice = await bajarTema("indice.json"); } catch (e) {
+    if (caja?.isConnected) caja.innerHTML = '<p class="ayuda-tienda">No se pudo abrir la tienda. Revisá la conexión a internet y probá de nuevo.</p>';
+    return;
+  }
+  if (!caja?.isConnected) return;
+  const lista = (indice.temas || []).filter((e) => e && e.archivo);
+  if (!lista.length) { caja.innerHTML = '<p class="ayuda-tienda">Todavía no hay temas publicados.</p>'; return; }
+  caja.innerHTML = "";
+  for (const e of lista) {
+    const tarj = document.createElement("div");
+    tarj.className = "tienda-tema";
+    tarj.innerHTML = `<img alt="" loading="lazy"><div class="tienda-fila"><b></b><button class="primario"></button><button class="suave quitar">Quitar</button></div><p class="ayuda-tienda"></p>`;
+    if (e.vista) tarj.querySelector("img").src = URL_TEMAS + e.vista; else tarj.querySelector("img").remove();
+    tarj.querySelector("b").textContent = e.nombre || "?";
+    const bI = tarj.querySelector(".primario"), bQ = tarj.querySelector(".quitar"), pD = tarj.querySelector("p");
+    const pintar = () => {
+      const ins = temasInstalados[e.nombre], v = +e.version || 1;
+      let est = "nuevo";
+      if (ins) est = (+ins.version || 1) >= v ? "instalado" : "actualizar";
+      else if (TEMAS_FABRICA[e.nombre] || Object.values(TEMAS_CSS).includes(e.nombre)) est = v <= 1 ? "incluido" : "actualizar";
+      bI.textContent = { nuevo: "Instalar", instalado: "Instalado ✓", incluido: "Incluido ✓", actualizar: "Actualizar" }[est];
+      bI.disabled = est === "instalado" || est === "incluido";
+      bQ.hidden = !ins;
+      pD.textContent = e.descripcion || "";
+      if (e.minimo_android && compararVersion(e.minimo_android, VERSION) > 0) {
+        bI.textContent = "Necesita actualizar"; bI.disabled = true;
+        pD.textContent = `Este tema necesita PdFOL para Android ${e.minimo_android} o más nuevo.`;
+      }
+    };
+    bI.onclick = async () => {
+      bI.disabled = true; bI.textContent = "Instalando…";
+      try {
+        const d = validarTema(await bajarTema(e.archivo));
+        temasInstalados[d.nombre] = d; guardarTemasInstalados();
+        pintar();
+        const r = await dialogo({ titulo: "Tienda de temas", texto: `«${d.nombre}» quedó instalado. ¿Usarlo ahora?`, botones: [["no", "Ahora no"], ["si", "Usarlo", true]] });
+        if (r === "si") { prefs.tema = d.nombre; guardarPrefs(); aplicarTema(); dibujarAcciones(); aviso(`Tema: ${d.nombre}`); }
+      } catch (er) { pD.textContent = "No se pudo instalar: " + (er.message || er); pintar(); bI.disabled = false; }
+    };
+    bQ.onclick = () => {
+      delete temasInstalados[e.nombre]; guardarTemasInstalados();
+      if (temaActual().nombre !== (TEMAS_CSS[prefs.tema] || prefs.tema)) { prefs.tema = "azul"; guardarPrefs(); }
+      aplicarTema(); dibujarAcciones(); pintar();
+    };
+    pintar();
+    caja.append(tarj);
+  }
+}
+
 function htmlCambios(lista) {
   return lista.map(([v, items]) => `<div class="ver-tit">v${v}</div><ul>${items.map((x) => `<li>${x}</li>`).join("")}</ul>`).join("");
 }

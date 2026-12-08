@@ -75,5 +75,6 @@
  "barra_oscura": [
   true,
   true
- ]
+ ],
+ "minimo_android": "1.9"
 }

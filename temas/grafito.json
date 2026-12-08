@@ -67,5 +67,6 @@
  },
  "iconos": {
   "estilo": "grafito"
- }
+ },
+ "minimo_android": "1.9"
 }

@@ -1,3 +1,8 @@
+## PdFOL para Android v1.9 · by Meneses999
+
+- **Temas** (los mismos de PdFOL de Windows): Fluent, Profesional, Grafito y Negro, además de Azul gris y Verde gris. Cada tema cambia los colores y el estilo de los íconos.
+- **Tienda de temas** (Apariencia › Tienda de temas): temas nuevos sin actualizar la app. Primer tema nuevo: **Océano**.
+
 ## PdFOL para Android v1.8.1 · by Meneses999
 
 - Arreglado: **Ir a la página** no iba a la página escrita con algunos teclados de Android. Ahora también sirve la tecla «Ir» del teclado.
