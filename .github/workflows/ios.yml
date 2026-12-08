@@ -67,3 +67,44 @@ jobs:
           body_path: ios/NOVEDADES.md
           make_latest: false
           files: "*.ipa"
+
+  simulador:
+    # prueba en un iPhone simulado con iOS 18: arranca, abre un PDF y saca capturas (tema claro y Negro)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode_16.4.app || sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)"
+          xcrun simctl list runtimes | grep -i ios
+      - name: Compilar para el simulador
+        run: |
+          brew install xcodegen
+          rm -rf ios/PdFOL/www && cp -R android/app/src/main/assets/www ios/PdFOL/www
+          cd ios && xcodegen generate
+          xcodebuild -project PdFOL.xcodeproj -scheme PdFOL -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGN_IDENTITY="-" SYMROOT="$PWD/buildsim" build | tail -15
+      - name: Probar
+        run: |
+          set -x
+          mkdir -p capturas
+          rt=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; r=[x for x in json.load(sys.stdin)['runtimes'] if x['platform']=='iOS' and x['isAvailable'] and x['version'].startswith('18')]; print(r[-1]['identifier'])")
+          dev=$(xcrun simctl create prueba "iPhone 16 Pro" "$rt")
+          xcrun simctl boot "$dev"; xcrun simctl bootstatus "$dev" -b
+          xcrun simctl install "$dev" ios/buildsim/Debug-iphonesimulator/PdFOL.app
+          cp android/prueba/prueba.pdf /tmp/prueba.pdf
+          xcrun simctl launch "$dev" com.meneses999.pdfol --pdfol-abrir /tmp/prueba.pdf
+          sleep 25; xcrun simctl io "$dev" screenshot capturas/1_pdf.png
+          xcrun simctl terminate "$dev" com.meneses999.pdfol
+          xcrun simctl launch "$dev" com.meneses999.pdfol --pdfol-abrir /tmp/prueba.pdf --pdfol-js "prefs.tema='Negro'; guardarPrefs(); aplicarTema(); dibujarAcciones(); entrarMarcar();"
+          sleep 25; xcrun simctl io "$dev" screenshot capturas/2_negro_marcar.png
+          xcrun simctl terminate "$dev" com.meneses999.pdfol
+          xcrun simctl launch "$dev" com.meneses999.pdfol --pdfol-js "prefs.tema='Fluent'; guardarPrefs(); aplicarTema(); dibujarAcciones(); dialogoApariencia();"
+          sleep 20; xcrun simctl io "$dev" screenshot capturas/3_inicio_apariencia.png
+          xcrun simctl spawn "$dev" log show --last 3m --predicate 'process == "PdFOL"' --style compact | tail -60 > capturas/log.txt || true
+      - name: Guardar capturas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-capturas
+          path: capturas/

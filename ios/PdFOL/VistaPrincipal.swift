@@ -34,6 +34,7 @@ final class VistaPrincipal: UIViewController, WKUIDelegate, WKNavigationDelegate
     private let relleno = UIView()  // debajo de la web (zona de la barra de inicio)
     // lo que espera el selector de archivos abierto
     private var selector: (modo: String, token: Int)?
+    var jsDePrueba: String?  // solo para la prueba automatica en el simulador
 
     override var preferredStatusBarStyle: UIStatusBarStyle { barraOscura ? .lightContent : .darkContent }
 
@@ -179,6 +180,9 @@ final class VistaPrincipal: UIViewController, WKUIDelegate, WKNavigationDelegate
             return true
         case "listo":
             listo = true
+            if let js = jsDePrueba {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.web.evaluateJavaScript(js) }
+            }
             return true
         case "pendientes":
             let s = json(pendientes)

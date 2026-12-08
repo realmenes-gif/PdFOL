@@ -29,6 +29,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         w.makeKeyAndVisible()
         window = w
         recibir(connectionOptions.urlContexts)
+        // prueba automatica (simulador): --pdfol-abrir <ruta> abre ese PDF al arrancar
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "--pdfol-abrir"), i + 1 < args.count {
+            vista.recibirArchivo(URL(fileURLWithPath: args[i + 1]), enSitio: false)
+        }
+        if let i = args.firstIndex(of: "--pdfol-js"), i + 1 < args.count {
+            vista.jsDePrueba = args[i + 1]
+        }
     }
 
     // «Abrir con PdFOL» / compartir un PDF a PdFOL desde otra app o desde Archivos
