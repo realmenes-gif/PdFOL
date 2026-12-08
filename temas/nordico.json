@@ -2,78 +2,84 @@
  "formato": 1,
  "id": "nordico",
  "nombre": "Nórdico",
- "version": 1,
+ "version": 2,
  "minimo": "5.9.0",
  "minimo_android": "1.9",
  "autor": "Meneses999",
- "descripcion": "Inspirado en la paleta Nord: grafito azulado y nieve, azules escarcha e íconos en tonos aurora suaves.",
- "solo_oscuro": false,
+ "descripcion": "Grises oscuros de la paleta Nord: grafito azulado, textos color nieve, acento escarcha e íconos en cuadros grises con tonos aurora. Siempre oscuro.",
+ "solo_oscuro": true,
  "colores": {
   "lat_ini": [
-   "#E5E9F0",
+   "#2E3440",
    "#2E3440"
   ],
   "lat_fin": [
-   "#D8DEE9",
-   "#272C36"
+   "#242933",
+   "#242933"
   ],
   "lat_sel": [
-   "#C9D3E3",
+   "#434C5E",
    "#434C5E"
   ],
   "fondo": [
-   "#ECEFF4",
+   "#2E3440",
    "#2E3440"
   ],
   "tarjeta": [
-   "#F8F9FB",
+   "#3B4252",
    "#3B4252"
   ],
   "borde": [
-   "#D8DEE9",
+   "#434C5E",
    "#434C5E"
   ],
   "linea": [
-   "#E5E9F0",
+   "#3B4252",
    "#3B4252"
   ],
   "texto": [
-   "#2E3440",
+   "#ECEFF4",
    "#ECEFF4"
   ],
   "texto2": [
-   "#4C566A",
+   "#AEB7C6",
    "#AEB7C6"
   ],
   "acento": [
-   "#5E81AC",
+   "#88C0D0",
    "#88C0D0"
   ],
   "acento_h": [
-   "#4C6F99",
+   "#8FBCBB",
    "#8FBCBB"
   ],
   "suave": [
-   "#E5E9F0",
+   "#434C5E",
    "#434C5E"
   ],
   "suave_h": [
-   "#D8DEE9",
+   "#4C566A",
    "#4C566A"
   ],
   "campo": [
-   "#FFFFFF",
+   "#353B48",
    "#353B48"
+  ],
+  "barra_txt": [
+   "#ECEFF4",
+   "#ECEFF4"
   ]
  },
  "barra_oscura": [
-  false,
+  true,
   true
  ],
  "iconos": {
-  "estilo": "fluent",
+  "estilo": "grafito",
   "radio": 0.26,
-  "opacidad": 58,
+  "fondo_icono": "#434C5E",
+  "brillo": 22,
+  "aclarar_oscuro": 0.08,
   "colores": {
    "abrir": "#5E81AC",
    "guardar_como": "#5E81AC",
