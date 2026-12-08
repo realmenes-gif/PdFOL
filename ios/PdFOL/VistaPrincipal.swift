@@ -11,6 +11,12 @@ final class DocAbierto {
     let nombre: String
     let escribible: Bool
     let conPermiso: Bool
+    // v1.9.2: el permiso de iOS para un archivo de afuera se abre al elegirlo y queda abierto mientras el
+    // documento este abierto; los bytes se leen una sola vez (ahi mismo) y quedan en memoria
+    private(set) var accediendo = false
+    private var datos: Data?
+    private let candado = NSLock()
+    var motivo = ""  // por que no se pudo leer (para «Diagnóstico»)
 
     init(id: String, url: URL, nombre: String, escribible: Bool, conPermiso: Bool) {
         self.id = id
@@ -18,6 +24,32 @@ final class DocAbierto {
         self.nombre = nombre
         self.escribible = escribible
         self.conPermiso = conPermiso
+        if conPermiso { accediendo = url.startAccessingSecurityScopedResource() }
+    }
+
+    deinit { if accediendo { url.stopAccessingSecurityScopedResource() } }
+
+    /// Los bytes del PDF (de memoria; la primera vez los lee del archivo). Desde cualquier hilo.
+    func bytes() -> Data? {
+        candado.lock(); defer { candado.unlock() }
+        if let d = datos { return d }
+        var leido: Data?
+        var fallo: Error?
+        var err: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &err) { u in
+            do { leido = try Data(contentsOf: u) } catch { fallo = error }
+        }
+        if leido == nil {
+            do { leido = try Data(contentsOf: url) } catch { fallo = fallo ?? error }
+        }
+        if leido == nil { motivo = "No se pudo leer «\(nombre)»: \((err ?? fallo.map { $0 as NSError })?.localizedDescription ?? "?")" }
+        datos = leido
+        return leido
+    }
+
+    /// Despues de guardar encima: los bytes nuevos.
+    func reemplazar(_ d: Data) {
+        candado.lock(); datos = d; candado.unlock()
     }
 }
 
@@ -106,29 +138,18 @@ final class VistaPrincipal: UIViewController, WKUIDelegate, WKNavigationDelegate
     }
 
     /// Lee el PDF (se puede llamar desde cualquier hilo).
-    static func leer(_ d: DocAbierto) -> Data? {
-        let ok = d.conPermiso ? d.url.startAccessingSecurityScopedResource() : false
-        defer { if ok { d.url.stopAccessingSecurityScopedResource() } }
-        var datos: Data?
-        var err: NSError?
-        NSFileCoordinator().coordinate(readingItemAt: d.url, options: [], error: &err) { u in
-            datos = try? Data(contentsOf: u)
-        }
-        if datos == nil { datos = try? Data(contentsOf: d.url) }
-        return datos
-    }
+    static func leer(_ d: DocAbierto) -> Data? { d.bytes() }
 
     @discardableResult
     private func registrar(_ url: URL, escribible: Bool, conPermiso: Bool) -> DocAbierto {
         let id = UUID().uuidString
         let d = DocAbierto(id: id, url: url, nombre: url.lastPathComponent, escribible: escribible, conPermiso: conPermiso)
         docs[id] = d
+        if d.bytes() == nil { ultimoError = d.motivo }  // se lee ya, mientras el permiso esta recien dado
         return d
     }
 
     private func marcador(_ url: URL, conPermiso: Bool) -> String {
-        let ok = conPermiso ? url.startAccessingSecurityScopedResource() : false
-        defer { if ok { url.stopAccessingSecurityScopedResource() } }
         if let b = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) {
             return "ios-marcador:" + b.base64EncodedString()
         }
@@ -239,11 +260,11 @@ final class VistaPrincipal: UIViewController, WKUIDelegate, WKNavigationDelegate
         guard let url = try? URL(resolvingBookmarkData: b, options: [], relativeTo: nil, bookmarkDataIsStale: &viejo) else {
             return nil
         }
-        let ok = url.startAccessingSecurityScopedResource()
-        let existe = FileManager.default.fileExists(atPath: url.path)
-        if ok { url.stopAccessingSecurityScopedResource() }
-        if !existe { return nil }
         let d = registrar(url, escribible: true, conPermiso: true)
+        if d.bytes() == nil {  // ya no existe o no se puede leer
+            docs.removeValue(forKey: d.id)
+            return nil
+        }
         return json(["nombre": d.nombre, "id": d.id, "escribible": true])
     }
 
@@ -302,6 +323,7 @@ final class VistaPrincipal: UIViewController, WKUIDelegate, WKNavigationDelegate
                 escrito(t, false, "sinpermiso", nil)
                 return
             }
+            d.reemplazar(datos)
             esquema.olvidar(d.id)
             escrito(t, true, "", ["id": d.id, "nombre": d.nombre])
         case "copia":

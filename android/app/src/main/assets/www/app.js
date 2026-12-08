@@ -2,9 +2,13 @@
 // Usa pdf.js (dibujo, texto, busqueda y marcas), pdf-lib (para estampar la firma al guardar)
 // y MuPDF (para cambiar el texto del PDF; se carga solo al usarlo).
 
-const VERSION = "1.9.1";
+const VERSION = "1.9.2";
 const REPO = "realmenes-gif/PdFOL";
 const CAMBIOS = [
+  ["1.9.2", [
+    "iPhone: arreglado, no abría los PDF elegidos en Archivos o compartidos desde otra app (el permiso de iOS se perdía al leerlos).",
+    "iPhone: el ícono vuelve a ser el husky a color, más grande.",
+  ]],
   ["1.9.1", [
     "iPhone: las hojas las dibuja el motor de PDF de iOS (mucho más rápido) y el deslizar es el del sistema, con su inercia.",
     "iPhone: ícono nuevo, solo la silueta del husky (con versión para modo oscuro y teñido).",
@@ -689,7 +693,11 @@ async function abrirDoc(f, { reemplazar = null } = {}) {
     t.pdf = await tarea.promise;
   } catch (e) {
     cont.remove(); portada?.remove();
-    if (!/destroy/i.test(String(e))) aviso(`No se pudo abrir «${t.nombre}».`);
+    if (!/destroy/i.test(String(e))) {
+      let motivo = "";
+      try { motivo = IOS && AN?.ultimoError ? AN.ultimoError() || "" : ""; } catch (er) { /* nada */ }
+      aviso(`No se pudo abrir «${t.nombre}».` + (motivo ? " " + motivo : ""), motivo ? 8000 : 2600);
+    }
     return null;
   }
   prepararNativo(t);

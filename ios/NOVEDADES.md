@@ -1,3 +1,9 @@
+## PdFOL para iPhone v1.9.2 · by Meneses999
+
+- **Arreglado**: no abría los PDF elegidos en Archivos o compartidos desde otra app. Ahora el PDF se lee al elegirlo (con el permiso de iOS recién dado) y el permiso queda abierto mientras el documento esté abierto.
+- **Ícono**: el husky a color, más grande.
+- Sigue el motor rápido de la v1.9.1 (las hojas las dibuja iOS) y el deslizar del sistema.
+
 ## PdFOL para iPhone v1.9.1 · by Meneses999
 
 - **Mucho más rápido**: las hojas las dibuja el motor de PDF de iOS (como el «motor rápido» de Android), en segundo plano. El zoom alto dibuja solo la parte que se ve.
