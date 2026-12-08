@@ -2,9 +2,12 @@
 // Usa pdf.js (dibujo, texto, busqueda y marcas), pdf-lib (para estampar la firma al guardar)
 // y MuPDF (para cambiar el texto del PDF; se carga solo al usarlo).
 
-const VERSION = "1.9.5";
+const VERSION = "1.9.6";
 const REPO = "realmenes-gif/PdFOL";
 const CAMBIOS = [
+  ["1.9.6", [
+    "iPhone: «Abrir con» desde Archivos abría la app pero no el documento. Arreglado (la copia se hace en segundo plano y en forma directa).",
+  ]],
   ["1.9.5", [
     "Zoom: con mucho acercamiento la parte nítida se dibujaba de otra zona de la hoja (se veía «movido» y borroso). Arreglado.",
     "Zoom con dos dedos: mientras dura el pellizco la hoja ya no se desliza, así el zoom queda donde están los dedos.",

@@ -1,3 +1,7 @@
+## PdFOL para iPhone v1.9.6 · by Meneses999
+
+- **«Abrir con» desde Archivos**: abría la app pero no el documento. Ahora PdFOL copia el archivo en segundo plano y en forma directa (la lectura coordinada con Archivos se quedaba esperando). Si tarda más de 10 segundos, avisa.
+
 ## PdFOL para iPhone v1.9.5 · by Meneses999
 
 - **Zoom**: con mucho acercamiento la parte nítida se dibujaba de otra zona de la hoja (se veía movido y borroso). Arreglado.

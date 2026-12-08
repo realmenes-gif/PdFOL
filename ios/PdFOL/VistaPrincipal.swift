@@ -36,15 +36,15 @@ final class DocAbierto {
         if conPermiso && !accediendo { accediendo = url.startAccessingSecurityScopedResource() }
         var leido: Data?
         var fallos: [String] = []
-        // 1) lectura coordinada (lo correcto para archivos de Archivos, iCloud u otra app)
-        var err: NSError?
-        NSFileCoordinator().coordinate(readingItemAt: url, options: [.withoutChanges], error: &err) { u in
-            do { leido = try Data(contentsOf: u) } catch { fallos.append("1: \(error.localizedDescription)") }
-        }
-        if let e = err { fallos.append("1c: \(e.localizedDescription)") }
-        // 2) directa
+        // 1) directa (v1.9.6: primero; la coordinada se podia quedar esperando)
+        do { leido = try Data(contentsOf: url) } catch { fallos.append("1: \(error.localizedDescription)") }
+        // 2) lectura coordinada (archivos de iCloud u otra app)
         if leido == nil {
-            do { leido = try Data(contentsOf: url) } catch { fallos.append("2: \(error.localizedDescription)") }
+            var err: NSError?
+            NSFileCoordinator().coordinate(readingItemAt: url, options: [.withoutChanges], error: &err) { u in
+                do { leido = try Data(contentsOf: u) } catch { fallos.append("2: \(error.localizedDescription)") }
+            }
+            if let e = err { fallos.append("2c: \(e.localizedDescription)") }
         }
         // 3) una copia propia (como cuando llega por «Compartir»)
         if leido == nil {
@@ -190,31 +190,46 @@ final class VistaPrincipal: UIViewController, WKUIDelegate, WKNavigationDelegate
             abrirLeyendo(registrar(url, escribible: false, conPermiso: false))
             return
         }
-        // v1.9.5: «Abrir con» desde Archivos: iOS presta el original con un permiso; PdFOL hace su propia copia
-        // en ese mismo momento (como la de Compartir, que siempre se abre) y abre la copia
-        let ok = url.startAccessingSecurityScopedResource()
-        defer { if ok { url.stopAccessingSecurityScopedResource() } }
-        let carpeta = FileManager.default.temporaryDirectory.appendingPathComponent("Recibidos-" + UUID().uuidString,
-                                                                                 isDirectory: true)
-        try? FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)
-        let copia = carpeta.appendingPathComponent(url.lastPathComponent)
-        var fallos: [String] = []
-        var err: NSError?
-        NSFileCoordinator().coordinate(readingItemAt: url, options: [.forUploading], error: &err) { u in
-            do { try FileManager.default.copyItem(at: u, to: copia) } catch { fallos.append(error.localizedDescription) }
+        // v1.9.6: «Abrir con» desde Archivos: iOS presta el original con un permiso. PdFOL hace su propia copia
+        // EN SEGUNDO PLANO y en forma directa (la lectura «coordinada» con Archivos se podia quedar esperando para
+        // siempre: la app abria y no pasaba nada) y abre la copia, como con Compartir.
+        let ok = url.startAccessingSecurityScopedResource()  // ya, mientras el permiso esta recien dado
+        let nombre = url.lastPathComponent
+        var termino = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
+            if !termino { self.avisar("iOS todavía no entrega «\(nombre)». Si está en iCloud, esperá a que se descargue en Archivos y probá de nuevo.") }
         }
-        if let e = err { fallos.append(e.localizedDescription) }
-        if !FileManager.default.fileExists(atPath: copia.path) {
-            do { try FileManager.default.copyItem(at: url, to: copia) } catch { fallos.append(error.localizedDescription) }
-        }
-        if FileManager.default.fileExists(atPath: copia.path) {
-            NSLog("PdFOL abrir con: copia de «%@» lista", url.lastPathComponent)
-            abrirLeyendo(registrar(copia, escribible: false, conPermiso: false))
-        } else {
-            let m = "No se pudo abrir «\(url.lastPathComponent)» (permiso \(ok ? "sí" : "no")): " + fallos.joined(separator: " · ")
-            ultimoError = m
-            NSLog("PdFOL abrir con: %@", m)
-            avisar(m)
+        DispatchQueue.global(qos: .userInitiated).async {
+            defer { if ok { url.stopAccessingSecurityScopedResource() } }
+            let carpeta = FileManager.default.temporaryDirectory.appendingPathComponent("Recibidos-" + UUID().uuidString,
+                                                                                     isDirectory: true)
+            try? FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)
+            let copia = carpeta.appendingPathComponent(nombre)
+            var fallos: [String] = []
+            let hay = { FileManager.default.fileExists(atPath: copia.path) }
+            do { try FileManager.default.copyItem(at: url, to: copia) } catch { fallos.append("copia: \(error.localizedDescription)") }
+            if !hay() {
+                do { try Data(contentsOf: url).write(to: copia) } catch { fallos.append("lectura: \(error.localizedDescription)") }
+            }
+            if !hay() {  // ultimo intento: coordinada (puede tardar si Archivos tiene el archivo tomado)
+                var err: NSError?
+                NSFileCoordinator().coordinate(readingItemAt: url, options: [.withoutChanges], error: &err) { u in
+                    do { try FileManager.default.copyItem(at: u, to: copia) } catch { fallos.append("coordinada: \(error.localizedDescription)") }
+                }
+                if let e = err { fallos.append(e.localizedDescription) }
+            }
+            DispatchQueue.main.async {
+                termino = true
+                if hay() {
+                    NSLog("PdFOL abrir con: copia de «%@» lista", nombre)
+                    self.abrirLeyendo(self.registrar(copia, escribible: false, conPermiso: false))
+                } else {
+                    let m = "No se pudo abrir «\(nombre)» (permiso \(ok ? "sí" : "no")): " + fallos.joined(separator: " · ")
+                    self.ultimoError = m
+                    NSLog("PdFOL abrir con: %@", m)
+                    self.avisar(m)
+                }
+            }
         }
     }
 
