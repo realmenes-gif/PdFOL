@@ -1,3 +1,9 @@
+## PdFOL para iPhone v1.9.5 · by Meneses999
+
+- **Zoom**: con mucho acercamiento la parte nítida se dibujaba de otra zona de la hoja (se veía movido y borroso). Arreglado.
+- **Zoom con dos dedos**: mientras dura el pellizco la hoja ya no se desliza, así el zoom queda donde están los dedos.
+- **«Abrir con»** vuelve a aparecer en Archivos (PdFOL hace su copia del archivo al recibirlo, como con Compartir).
+
 ## PdFOL para iPhone v1.9.4 · by Meneses999
 
 - **Abrir**: los PDF del explorador de la app y de «Abrir con» llegan como copia, igual que con Compartir (lo que iOS siempre deja abrir).

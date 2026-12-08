@@ -186,7 +186,36 @@ final class VistaPrincipal: UIViewController, WKUIDelegate, WKNavigationDelegate
     /// Un PDF que llega de otra app: si se abre «en su sitio» se puede guardar encima; si es una copia (bandeja
     /// de entrada), al guardar se ofrece guardar una copia.
     func recibirArchivo(_ url: URL, enSitio: Bool) {
-        abrirLeyendo(registrar(url, escribible: enSitio, conPermiso: enSitio))
+        guard enSitio else {  // llego como copia (Compartir): se abre directo
+            abrirLeyendo(registrar(url, escribible: false, conPermiso: false))
+            return
+        }
+        // v1.9.5: «Abrir con» desde Archivos: iOS presta el original con un permiso; PdFOL hace su propia copia
+        // en ese mismo momento (como la de Compartir, que siempre se abre) y abre la copia
+        let ok = url.startAccessingSecurityScopedResource()
+        defer { if ok { url.stopAccessingSecurityScopedResource() } }
+        let carpeta = FileManager.default.temporaryDirectory.appendingPathComponent("Recibidos-" + UUID().uuidString,
+                                                                                 isDirectory: true)
+        try? FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)
+        let copia = carpeta.appendingPathComponent(url.lastPathComponent)
+        var fallos: [String] = []
+        var err: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [.forUploading], error: &err) { u in
+            do { try FileManager.default.copyItem(at: u, to: copia) } catch { fallos.append(error.localizedDescription) }
+        }
+        if let e = err { fallos.append(e.localizedDescription) }
+        if !FileManager.default.fileExists(atPath: copia.path) {
+            do { try FileManager.default.copyItem(at: url, to: copia) } catch { fallos.append(error.localizedDescription) }
+        }
+        if FileManager.default.fileExists(atPath: copia.path) {
+            NSLog("PdFOL abrir con: copia de «%@» lista", url.lastPathComponent)
+            abrirLeyendo(registrar(copia, escribible: false, conPermiso: false))
+        } else {
+            let m = "No se pudo abrir «\(url.lastPathComponent)» (permiso \(ok ? "sí" : "no")): " + fallos.joined(separator: " · ")
+            ultimoError = m
+            NSLog("PdFOL abrir con: %@", m)
+            avisar(m)
+        }
     }
 
     /// v1.9.3: el PDF se lee en segundo plano (no en medio del selector de archivos que se cierra, ni en el hilo
@@ -571,7 +600,8 @@ final class Esquema: NSObject, WKURLSchemeHandler {
         let girada = (pg.rotation % 180) != 0
         let pw = girada ? caja.height : caja.width, ph = girada ? caja.width : caja.height
         guard pw > 0, ph > 0 else { return nil }
-        let ancho = CGFloat(max(1, min(8192, w)))
+        // el recorte del zoom alto va a la escala que pide la app; la hoja entera se limita a 8192
+        let ancho = CGFloat(max(1, min(cw > 0 && ch > 0 ? 200000 : 8192, w)))
         let k = ancho / pw
         let alto = max(1, (ph * k).rounded())
         let tam = cw > 0 && ch > 0 ? CGSize(width: min(cw, 4096), height: min(ch, 4096)) : CGSize(width: ancho, height: alto)

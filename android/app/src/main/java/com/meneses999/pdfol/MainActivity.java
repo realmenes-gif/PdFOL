@@ -331,8 +331,10 @@ public class MainActivity extends Activity {
         if (seg.size() < 3) return null;
         String id = seg.get(1);
         int pag = Integer.parseInt(seg.get(2));
-        int w = Math.max(1, Math.min(8192, num(u, "w", 1000)));
         int cw = num(u, "cw", 0), ch = num(u, "ch", 0), x = num(u, "x", 0), y = num(u, "y", 0);
+        // v1.9.5: el recorte del zoom alto va a la escala que pide la app (antes se limitaba a 8192 y el recorte
+        // salia de otra parte de la hoja y mas borroso); la hoja entera si se limita
+        int w = Math.max(1, Math.min(cw > 0 && ch > 0 ? 200000 : 8192, num(u, "w", 1000)));
         Bitmap bm;
         long t0 = System.currentTimeMillis();
         try {

@@ -2,9 +2,14 @@
 // Usa pdf.js (dibujo, texto, busqueda y marcas), pdf-lib (para estampar la firma al guardar)
 // y MuPDF (para cambiar el texto del PDF; se carga solo al usarlo).
 
-const VERSION = "1.9.4";
+const VERSION = "1.9.5";
 const REPO = "realmenes-gif/PdFOL";
 const CAMBIOS = [
+  ["1.9.5", [
+    "Zoom: con mucho acercamiento la parte nítida se dibujaba de otra zona de la hoja (se veía «movido» y borroso). Arreglado.",
+    "Zoom con dos dedos: mientras dura el pellizco la hoja ya no se desliza, así el zoom queda donde están los dedos.",
+    "iPhone: «Abrir con» vuelve a aparecer en Archivos.",
+  ]],
   ["1.9.4", [
     "iPhone: los PDF del explorador de la app y de «Abrir con» llegan como copia (igual que con Compartir), que es lo que iOS siempre deja abrir. Guardar pregunta dónde (podés elegir el mismo archivo para reemplazarlo).",
   ]],
@@ -1225,10 +1230,13 @@ function armarGestos(t) {
     if (e.touches.length === 2) {
       const [a, b] = e.touches;
       arrastre = null; toque = previo = null;
+      // v1.9.5: mientras dura el pellizco la hoja no se desliza (ni sigue con inercia): asi el zoom no se mezcla
+      // con un movimiento y queda donde estan los dedos
+      if (!pinza) { c.style.overflow = "hidden"; }
       const c0 = centro(a, b), hr = hoja.getBoundingClientRect();
       pinza = { d0: dist(a, b), esc0: t.viewer.currentScale, c0, cen: c0, s: 1, activa: false,
         ancla: anclaEn(t, c0[0], c0[1]), org: [c0[0] - hr.left, c0[1] - hr.top] };
-      e.preventDefault();
+      if (e.cancelable) e.preventDefault();
     } else if (e.touches.length === 1) {
       const p = e.touches[0];
       toque = { t: Date.now(), x: p.clientX, y: p.clientY, movio: frenada };
@@ -1275,6 +1283,7 @@ function armarGestos(t) {
   function terminarPinza() {
     const pz = pinza; pinza = null;
     hoja.style.transform = ""; hoja.style.transformOrigin = "";
+    c.style.overflow = "";
     if (!pz) return;
     if (pz.s !== 1) zoomEn(t, pz.esc0 * pz.s, pz.cen[0], pz.cen[1], pz.ancla);
     else { c.scrollLeft -= pz.cen[0] - pz.c0[0]; c.scrollTop -= pz.cen[1] - pz.c0[1]; }

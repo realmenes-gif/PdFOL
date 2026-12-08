@@ -53,6 +53,6 @@ targets:
             CFBundleTypeRole: Editor
             LSHandlerRank: Alternate
             LSItemContentTypes: [com.adobe.pdf]
-        LSSupportsOpeningDocumentsInPlace: false  # v1.9.4: iOS entrega una copia (como Compartir)
+        LSSupportsOpeningDocumentsInPlace: true  # v1.9.5: para salir en «Abrir con»; PdFOL hace su copia al recibirlo
         UIFileSharingEnabled: true
         UISupportsDocumentBrowser: false

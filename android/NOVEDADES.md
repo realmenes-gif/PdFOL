@@ -1,3 +1,9 @@
+## PdFOL para Android v1.9.5 · by Meneses999
+
+- **Zoom**: con mucho acercamiento la parte nítida se dibujaba de otra zona de la hoja (se veía movido y borroso). Arreglado.
+- **Zoom con dos dedos**: mientras dura el pellizco la hoja ya no se desliza, así el zoom queda donde están los dedos.
+- Temas y tienda de temas (de la 1.9), Ir a la página con cualquier teclado (de la 1.8.1).
+
 ## PdFOL para Android v1.9 · by Meneses999
 
 - **Temas** (los mismos de PdFOL de Windows): Fluent, Profesional, Grafito y Negro, además de Azul gris y Verde gris. Cada tema cambia los colores y el estilo de los íconos.
