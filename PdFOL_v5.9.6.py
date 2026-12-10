@@ -363,12 +363,16 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.9.5"
-VERSION_INTERNA = "5.9.5"
+VERSION = "v5.9.6"
+VERSION_INTERNA = "5.9.6"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.9.6", [
+        "Los temas de la tienda pueden traer un dibujo para la cinta. Nuevo tema «Navidad» (Apariencia › Tienda de "
+        "temas): verde pino y dorado, con pinos, muñecos de nieve y Santa en el espacio libre de la cinta.",
+    ]),
     ("v5.9.5", [
         "Barrita abajo (como Nitro) que aparece solo mientras se carga, guarda, procesa, imprime o actualiza: el "
         "aviso a la izquierda con su barrita de progreso y sus botones. Flota encima, no mueve la hoja, y se va "
@@ -4475,6 +4479,9 @@ def tema_desde_json(d_):
     ent_["iconos"] = est_
     ent_["iconos_p"] = ic_
     ent_["solo_oscuro"] = bool(d_.get("solo_oscuro"))
+    deco_ = d_.get("decoracion")  # v5.9.6: dibujo del tema en la cinta (PNG en base64), p. ej. Navidad
+    if isinstance(deco_, dict) and isinstance(deco_.get("png"), str) and len(deco_["png"]) < 1_500_000:
+        ent_["deco"] = deco_["png"]
     return d_["nombre"].strip(), ent_
 
 
@@ -4528,6 +4535,8 @@ def aplicar_tema(nombre):
     ESTILO["iconos"] = pal_.pop("iconos", "clasico")  # v5.8.1: cada tema tiene su estilo de iconos
     ESTILO["p"] = pal_.pop("iconos_p", None) or {}  # v5.9.0: los ajustes del estilo (de la tienda)
     ESTILO["solo_oscuro"] = pal_.pop("solo_oscuro", False)
+    ESTILO["deco"] = pal_.pop("deco", None)
+    ESTILO.pop("deco_img", None)
     C.update(pal_)
 
 
@@ -7896,6 +7905,34 @@ def iniciar_interfaz():
             x += px(6)
             cinta.create_line(x, y0 + px(2), x, h_t + ALTO_CUERPO - px(4), fill=col("borde"))
             x += px(8)
+        cinta_decoracion(x, w, h_t)
+
+    def cinta_decoracion(x_lib, w, h_t):
+        """v5.9.6: el dibujo del tema (Navidad: pinos, muñeco de nieve, Santa) en el espacio libre de la cinta."""
+        b64_ = ESTILO.get("deco")
+        if not b64_ or app["cinta_min"]:
+            return
+        try:
+            alto_ = ALTO_CUERPO - px(6)
+            k_ = (alto_, w - x_lib)
+            if ESTILO.get("deco_img", (None,))[0] != k_:
+                import base64 as _b64
+                im_ = Image.open(io.BytesIO(_b64.b64decode(b64_))).convert("RGBA")
+                ancho_ = int(im_.width * alto_ / im_.height)
+                im_ = im_.resize((max(1, ancho_), alto_), Image.LANCZOS)
+                libre_ = int(w - x_lib - px(12))
+                if libre_ < px(60):
+                    ESTILO["deco_img"] = (k_, None)
+                    return
+                if im_.width > libre_:  # si no cabe entera, se recorta por la izquierda
+                    im_ = im_.crop((im_.width - libre_, 0, im_.width, im_.height))
+                from PIL import ImageTk as _ITk
+                ESTILO["deco_img"] = (k_, _ITk.PhotoImage(im_))
+            img_ = ESTILO["deco_img"][1]
+            if img_ is not None:
+                cinta.create_image(w - px(8), h_t + ALTO_CUERPO - px(2), image=img_, anchor="se")
+        except Exception:
+            ESTILO["deco"] = None
 
     def elegir_tab(tab_):
         if app["cinta_min"]:

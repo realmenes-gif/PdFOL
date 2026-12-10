@@ -2,6 +2,16 @@
  "formato": 1,
  "temas": [
   {
+   "id": "navidad",
+   "nombre": "Navidad",
+   "version": 1,
+   "minimo": "5.9.0",
+   "minimo_android": "1.9",
+   "descripcion": "Verde pino oscuro, dorado viejo y crema, con pinos, muñecos de nieve y Santa en la cinta (PdFOL 5.9.6 o más nuevo). Siempre oscuro.",
+   "archivo": "navidad.json",
+   "vista": "navidad.png"
+  },
+  {
    "id": "nordico",
    "nombre": "Nórdico",
    "version": 2,
