@@ -363,12 +363,23 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.9.4"
-VERSION_INTERNA = "5.9.4"
+VERSION = "v5.9.5"
+VERSION_INTERNA = "5.9.5"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.9.5", [
+        "Barrita abajo (como Nitro) que aparece solo mientras se carga, guarda, procesa, imprime o actualiza: el "
+        "aviso a la izquierda con su barrita de progreso y sus botones. Flota encima, no mueve la hoja, y se va "
+        "sola al terminar.",
+        "Un solo aviso: los mensajes ya no salen además en un cartel sobre la hoja, y «Tenés la última versión» "
+        "ya no abre una ventana; se van solos.",
+        "Las opciones de actualización automática (descargar sola, instalar sola al cerrar) están en Apariencia › "
+        "Actualizaciones, y ahora también en el menú del husky › Configurar actualizaciones y en el botón "
+        "«Configurar» del aviso de versión nueva.",
+        "Arreglado un error que podía saltar al cambiar de página con un mensaje abierto.",
+    ]),
     ("v5.9.4", [
         "Avisos sutiles: cargar, guardar, procesar, imprimir y actualizar salen en un aviso flotante abajo a la "
         "derecha, con su barra de progreso; ya no aparece una franja arriba que bajaba toda la ventana.",
@@ -7144,6 +7155,12 @@ def iniciar_interfaz():
         except Exception:
             pass
     raiz = ctk.CTk(fg_color=C["fondo"])
+
+    def foco_seguro():  # v5.9.4: focus_get falla si hay un mensaje abierto (KeyError '__tk__messagebox')
+        try:
+            return raiz.focus_get()
+        except Exception:
+            return None
     # v3.3: escala de la pantalla de Windows (125 %, 150 %...). Los dibujos propios (barra de arriba, riel
     # derecho) se hacen a ese tamano, asi los iconos salen nitidos y del tamano justo
     try:
@@ -7966,21 +7983,38 @@ def iniciar_interfaz():
     cinta.bind("<Leave>", ayuda_esconder)
     dibujar_lateral = dibujar_superior  # nombre de la v1.1 (lo llaman perfiles y apariencia)
 
-    # ---- v5.9.4: aviso flotante abajo a la derecha (actualizacion, descargas, procesos, cargar y guardar).
-    # Antes era una franja arriba que empujaba todo hacia abajo; ahora flota y no mueve nada.
-    franja = ctk.CTkFrame(raiz, fg_color=C["tarjeta"], corner_radius=12, border_width=1, border_color=C["borde"])
-    franja.grid_columnconfigure(0, weight=1)
+    # ---- v5.9.4: barrita de abajo (como Nitro): a la izquierda los avisos (actualizar, descargas, cargar,
+    # guardar, procesos) con su barrita de progreso; a la derecha las paginas. No empuja nada.
+    franja = ctk.CTkFrame(raiz, fg_color=C["tarjeta"], corner_radius=0, height=px(30), border_width=1,
+                          border_color=C["borde"])  # flota sobre la parte de abajo solo mientras hay un aviso
+    franja.pack_propagate(False)
     v_franja = tk.StringVar(value="")
     v_franja_det = tk.StringVar(value="")
-    ctk.CTkLabel(franja, textvariable=v_franja, font=F(12, "bold"), text_color=C["texto"], anchor="w",
-                 justify="left", wraplength=px(330)).grid(row=0, column=0, sticky="ew", padx=(14, 14), pady=(10, 0))
-    l_franja_det = ctk.CTkLabel(franja, textvariable=v_franja_det, font=F(11), text_color=C["texto2"], anchor="w",
-                                justify="left", wraplength=px(330))
-    barra_franja = ctk.CTkProgressBar(franja, height=5, width=px(330), progress_color=C["acento"],
+    v_pie = tk.StringVar(value="")
+    pie_izq = ctk.CTkFrame(franja, fg_color="transparent")
+    pie_izq.pack(side="left", fill="y", padx=(px(12), 0))
+    pie_der = ctk.CTkFrame(franja, fg_color="transparent")
+    pie_der.pack(side="right", fill="y", padx=(0, px(10)))
+    l_pie = ctk.CTkLabel(pie_izq, textvariable=v_pie, font=F(11), text_color=C["texto2"], anchor="w")
+    l_pie.pack(side="left")
+    barra_franja = ctk.CTkProgressBar(pie_izq, height=5, width=px(170), progress_color=C["acento"],
                                       fg_color=C["suave"])
     barra_franja.set(0)
-    caja_franja = ctk.CTkFrame(franja, fg_color="transparent")
-    caja_franja.grid(row=3, column=0, sticky="e", padx=(10, 10), pady=(6, 10))
+    l_franja_det = ctk.CTkLabel(pie_izq, textvariable=v_franja_det, font=F(11), text_color=C["texto2"], anchor="w")
+    caja_franja = ctk.CTkFrame(pie_izq, fg_color="transparent")
+    caja_franja.pack(side="left", padx=(px(10), 0))
+    pie_avisando = {"si": False}
+
+    def _pie_texto(*_):
+        if pie_avisando["si"]:
+            v_pie.set(v_franja.get())
+        else:
+            try:
+                v_pie.set(v_estado_corto.get())
+            except NameError:
+                pass
+    v_franja.trace_add("write", _pie_texto)
+
 
     # ---- cuerpo: columna izquierda (miniaturas + tarjeta «Proceso») y el contenido
     # (opcion D: sin barra abajo, asi la hoja se ve completa)
@@ -8685,7 +8719,7 @@ def iniciar_interfaz():
                      justify="left", wraplength=520).pack(side="left", padx=(12, 0))
         b_tienda.configure(command=lambda: abrir_tienda_temas())
 
-        seccion(p, "Actualizaciones", 4)
+        seccion(p, "Actualizaciones (descarga e instalación automáticas)", 4)
         t = Tarjeta(p, 5)
         b_buscar_act = boton(t, "Buscar actualizaciones", ancho=190)
         b_pdf_def = boton(t, "Abrir los PDF con PdFOL", ancho=190)
@@ -11163,6 +11197,7 @@ def iniciar_interfaz():
         t_ = " ".join(v_estado.get().split())
         v_estado_corto.set(t_ if len(t_) <= 120 else t_[:118] + "…")
     v_estado.trace_add("write", _estado_corto)
+    v_estado_corto.trace_add("write", _pie_texto)
 
     class _Oculta:
         _entry = None
@@ -11557,12 +11592,14 @@ def iniciar_interfaz():
             raiz.after_cancel(aviso_job["id"])
             aviso_job["id"] = None
         if not t_ or app["pagina"] != "visor":
-            aviso_lbl.place_forget()
             return
-        aviso_lbl.configure(text=f"  {t_ if len(t_) <= 220 else t_[:218] + '…'}  ")
-        aviso_lbl.place(x=16, rely=1.0, y=-14, anchor="sw")
-        aviso_lbl.lift()
-        aviso_job["id"] = raiz.after(7000, lambda: aviso_lbl.place_forget())
+        # v5.9.5: el mensaje va en la barrita de abajo (antes era otro cartel encima de la hoja: doble aviso)
+        if pie_avisando.get("si") and pie_avisando.get("fuerte"):
+            return  # hay un aviso con botones o una barra de progreso: no se tapa
+        try:
+            aviso_breve(t_ if len(t_) <= 220 else t_[:218] + "…", 6000)
+        except NameError:
+            pass
     v_estado.trace_add("write", mostrar_aviso)
     aviso_lbl.bind("<Button-1>", lambda e: aviso_lbl.place_forget())
 
@@ -12152,11 +12189,11 @@ def iniciar_interfaz():
             # v5.9.4: escondido (en Organizar u otra pantalla) no se sabe bien en que pagina esta: no la cambia
             if (actual != self.pag or self.v_pag.get() != str(actual + 1)) and (app["pagina"] == "visor" or H > 50):
                 self.pag = actual
-                if self.e_pag is None or raiz.focus_get() is not self.e_pag._entry:
+                if self.e_pag is None or foco_seguro() is not self.e_pag._entry:
                     self.v_pag.set(str(actual + 1))
                 if self.es_activa():
                     t_["pag"] = actual
-                    if raiz.focus_get() is not e_pag_bar._entry:  # v5.9.4: el numero cambia enseguida
+                    if foco_seguro() is not e_pag_bar._entry:  # v5.9.4: el numero cambia enseguida
                         v_pag_bar.set(str(actual + 1))
                     mini_ver(actual, solo_si_fuera=True)
                     mini_pedir_dibujo()
@@ -16312,7 +16349,7 @@ def iniciar_interfaz():
                 tocar(it_)
             ined_colocar(ed_i["vista"])
             def _refoco():
-                f_ = raiz.focus_get()
+                f_ = foco_seguro()
                 if vis.get("ined") is ed_i and not (f_ is not None and f_.winfo_class() == "Entry"):
                     ed_i["txt"].focus_set()
             raiz.after(20, _refoco)
@@ -17362,7 +17399,7 @@ def iniciar_interfaz():
                             selectforeground=fondo_, inactiveselectbackground=fondo_)
         cv_.create_window(X, Y, window=ed["txt"], anchor="nw", width=1, height=1, tags=("ined", "ined_entrada"))
         # v5.1.1: al volver a dibujar, el cuadro escondido pierde el foco y lo que se escribia no entraba
-        f_ = raiz.focus_get()
+        f_ = foco_seguro()
         if f_ is not ed["txt"] and not (f_ is not None and f_.winfo_class() in ("Entry", "Toplevel")):
             raiz.after_idle(lambda: vis.get("ined") is ed and ed["txt"].winfo_exists() and ed["txt"].focus_set())
         # v4.1.1: boton «Listo» debajo del recuadro (tambien: clic afuera o Ctrl+Enter)
@@ -17560,7 +17597,7 @@ def iniciar_interfaz():
                 pass
         try:
             ed["vista"].cv.delete("ined")
-            tenia_foco = raiz.focus_get() is t_w
+            tenia_foco = foco_seguro() is t_w
             t_w.destroy()
             if tenia_foco:  # v5.2: el teclado vuelve a la hoja (Ctrl+V, Supr, flechas)
                 ed["vista"].cv.focus_set()
@@ -18041,7 +18078,7 @@ def iniciar_interfaz():
         e_ = vis.get("edit_item")
         if app["pagina"] != "visor":
             return
-        foco = raiz.focus_get()
+        foco = foco_seguro()
         if foco is not None and foco.winfo_class() in ("Entry", "Text"):
             return
         if vis.get("seleccion") and not vis.get("ined"):  # v5.1.1: texto seleccionado + Supr: se borra
@@ -19274,26 +19311,42 @@ def iniciar_interfaz():
     act = {"info": None, "nuevo": None, "tmp": None, "bajando": False, "cancelar": threading.Event()}
 
     def franja_mostrar(texto, botones, progreso=False):
-        """v5.9.4: aviso flotante abajo a la derecha (no empuja nada)."""
+        """v5.9.4: el aviso va en la barrita de abajo, a la izquierda (no empuja nada)."""
+        pie_avisando["si"] = True
+        pie_avisando["fuerte"] = bool(botones or progreso)  # con botones o progreso no lo tapa un mensaje
+        pie_avisando["n"] = pie_avisando.get("n", 0) + 1
         v_franja.set(texto)
+        franja.place(relx=0, rely=1.0, relwidth=1.0, anchor="sw")
+        franja.lift()
+        l_pie.configure(text_color=C["texto"], font=F(11, "bold"))
         for w_ in caja_franja.winfo_children():
             w_.destroy()
         for txt, cmd, prim in botones:
-            b_ = boton(caja_franja, txt, primario=prim, ancho=max(80, 7 * len(txt) + 26), command=cmd)
-            b_.configure(height=28, font=F(11, "bold" if prim else "normal"))
-            b_.pack(side="left", padx=3)
+            b_ = boton(caja_franja, txt, primario=prim, ancho=max(60, 6 * len(txt) + 18), command=cmd)
+            b_.configure(height=px(22), font=F(11, "bold" if prim else "normal"), corner_radius=6)
+            b_.pack(side="left", padx=2)
+        barra_franja.pack_forget()
+        l_franja_det.pack_forget()
         if progreso:
             barra_franja.set(0)
             v_franja_det.set("")
-            barra_franja.grid(row=1, column=0, sticky="ew", padx=14, pady=(8, 0))
-            l_franja_det.grid(row=2, column=0, sticky="ew", padx=14, pady=(4, 0))
-        else:
-            barra_franja.grid_remove()
-            l_franja_det.grid_remove()
-        franja.place(relx=1.0, rely=1.0, anchor="se", x=-px(18), y=-px(18))
-        franja.lift()
+            barra_franja.pack(side="left", padx=(px(10), 0), before=caja_franja)
+            l_franja_det.pack(side="left", padx=(px(8), 0), before=caja_franja)
+
+    def aviso_breve(texto, ms=4500):
+        """v5.9.5: aviso que se va solo (en la barrita de abajo, sin ventana emergente)."""
+        franja_mostrar(texto, [])
+        pie_avisando["fuerte"] = False
+        n_ = pie_avisando["n"]
+        raiz.after(ms, lambda: franja_ocultar() if pie_avisando.get("n") == n_ and pie_avisando["si"] else None)
 
     def franja_ocultar():
+        pie_avisando["si"] = False
+        for w_ in caja_franja.winfo_children():
+            w_.destroy()
+        barra_franja.pack_forget()
+        l_franja_det.pack_forget()
+        l_pie.configure(text_color=C["texto2"], font=F(11))
         franja.place_forget()
 
     def _copiar_detalle(*_):  # el detalle del proceso («12 de 40 paginas») tambien en el aviso
@@ -19340,7 +19393,8 @@ def iniciar_interfaz():
                          "(se cambia en Apariencia › Actualizaciones).")
         franja_mostrar(f"Hay una versión nueva de PdFOL ({info['tag']}).",
                        [("Ver cambios", ver_cambios, False), ("Siempre automático", siempre_auto, False),
-                        ("Actualizar", empezar_actualizacion, True), ("Más tarde", franja_ocultar, False)])
+                        ("Actualizar", empezar_actualizacion, True), ("Configurar", lambda: (franja_ocultar(),
+                        cinta_pagina("apariencia")), False), ("Más tarde", franja_ocultar, False)])
 
     def empezar_actualizacion():
         if act.get("nuevo"):  # v5.9.1: ya esta bajada (sola): solo falta reiniciar
@@ -19664,6 +19718,7 @@ def iniciar_interfaz():
             m_.add_command(label=f"Actualizar a {act['info']['tag']}", command=lambda: ofrecer_version(act["info"]),
                            punto="#F97316")
         m_.add_command(label="Buscar actualizaciones", command=lambda: buscar_actualizacion(manual=True))
+        m_.add_command(label="Configurar actualizaciones (automáticas)", command=lambda: cinta_pagina("apariencia"))
         m_.add_command(label="Novedades de esta versión", command=novedades)
         m_.add_separator()
         m_.add_command(label="Ayuda y atajos", command=ayuda_general, acelerador="F1")
@@ -20609,7 +20664,7 @@ def iniciar_interfaz():
             n_ = len(org.get("orden") or [])
             if not n_:
                 return
-            if raiz.focus_get() is not e_pag_bar._entry:
+            if foco_seguro() is not e_pag_bar._entry:
                 sel_ = org.get("sel") or ()
                 v_ = vista_activa()
                 pag_ = v_.pag if (v_ and v_.t is t_ and v_.lay) else t_.get("pag_vista", t_.get("pag", 0))
@@ -20618,11 +20673,11 @@ def iniciar_interfaz():
             return
         v_ = vista_activa()
         if v_ and v_.t is t_ and v_.lay:
-            if raiz.focus_get() is not e_pag_bar._entry:
+            if foco_seguro() is not e_pag_bar._entry:
                 v_pag_bar.set(str(v_.pag + 1))
             v_tot_bar.set(f"/ {len(v_.lay['pags'])}")
         else:  # todavia no se armo la vista de este documento: lo que se sabe de el
-            if raiz.focus_get() is not e_pag_bar._entry:
+            if foco_seguro() is not e_pag_bar._entry:
                 v_pag_bar.set(str(t_.get("pag_vista", t_.get("pag", 0)) + 1))
             n_ = len(t_.get("org", {}).get("orden") or []) or t_.get("n_pags") or ""
             v_tot_bar.set(f"/ {n_}" if n_ else "")
@@ -20639,10 +20694,10 @@ def iniciar_interfaz():
             if lay_:
                 n_ = len(lay_["pags"])
                 v_tot_inf.set(f"de {n_}")
-                if raiz.focus_get() is not e_pag_inf._entry:
+                if foco_seguro() is not e_pag_inf._entry:
                     v_pag_inf.set(str(v_.pag + 1))
                 if app["pagina"] != "organizar":
-                    if raiz.focus_get() is not e_pag_bar._entry:
+                    if foco_seguro() is not e_pag_bar._entry:
                         v_pag_bar.set(str(v_.pag + 1))
                     v_tot_bar.set(f"/ {n_}")
                 pct_ = v_.pct_actual()
@@ -20728,12 +20783,12 @@ def iniciar_interfaz():
                             v_estado.set(f"Hay una versión nueva: {info_['tag']}.")
                     elif manual_:
                         v_estado.set(f"Tenés la última versión ({VERSION}).")
-                        messagebox.showinfo(NOMBRE, f"Tenés la última versión de PdFOL ({VERSION}).")
+                        aviso_breve(f"Tenés la última versión de PdFOL ({VERSION}).")  # v5.9.5: sin ventana
                 elif tipo == "version_error":
                     if ev[2]:
                         v_estado.set("No se pudo revisar si hay actualizaciones.")
-                        messagebox.showinfo(NOMBRE, "No se pudo revisar si hay actualizaciones "
-                                                    "(sin internet o GitHub no responde).\n\n" + ev[1][:200])
+                        aviso_breve("No se pudo revisar si hay actualizaciones (sin internet o GitHub no responde).",
+                                    7000)
                 elif tipo == "act_prog":
                     _, h_, t_ = ev
                     pct_ = int(h_ * 100 / t_) if t_ else 0

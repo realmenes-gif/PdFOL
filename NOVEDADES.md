@@ -1,3 +1,9 @@
+## PdFOL v5.9.5 · by Meneses999
+
+- **Barrita abajo** (como Nitro): aparece solo mientras se carga, guarda, procesa o actualiza, con su progreso; flota y no mueve nada.
+
+**Descarga:** `PdFOL_v5.9.5_portable.zip` (sin instalar) o `PdFOL_v5.9.5_instalador.exe`.
+
 ## PdFOL v5.9.4 · by Meneses999
 
 - **Avisos abajo a la derecha**: cargar, guardar, procesar, imprimir y actualizar ya no empujan la ventana.
