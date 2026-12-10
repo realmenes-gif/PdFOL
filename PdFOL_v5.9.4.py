@@ -363,12 +363,26 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.9.3"
-VERSION_INTERNA = "5.9.3"
+VERSION = "v5.9.4"
+VERSION_INTERNA = "5.9.4"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.9.4", [
+        "Avisos sutiles: cargar, guardar, procesar, imprimir y actualizar salen en un aviso flotante abajo a la "
+        "derecha, con su barra de progreso; ya no aparece una franja arriba que bajaba toda la ventana.",
+        "Actualizar: nuevo botón «Siempre automático» en el aviso (descarga e instala solas las próximas versiones; "
+        "se puede cambiar en Apariencia).",
+        "Aplanar, Foliar y Comprimir empiezan apagados y cada documento recuerda los suyos.",
+        "Si estabas en Organizar y vas a otro documento, al volver seguís en Organizar.",
+        "El número de página y el total se actualizan al instante y nunca quedan con los de otro documento.",
+        "Al guardar textos o páginas agregadas ya no vuelve a la página 1: se queda donde estabas.",
+        "La lista de novedades abre al instante (antes tardaba más de un segundo).",
+        "Imprimir: Calidad (Borrador, Normal, Alta), Color (Color, Grises, Blanco y negro) y Ahorro de tinta, "
+        "que se recuerdan. Grises y Blanco y negro mandan hasta 24 veces menos datos a la impresora. Cada hoja se "
+        "dibuja a la resolución de la hoja (en Tamaño real solo el pedazo que entra), y las copias no se redibujan.",
+    ]),
     ("v5.9.3", [
         "Imprimir por rango (y Foliar, Extraer, Dividir, A imagen): ahora entiende «1–5» (guion largo), «1 al 5», "
         "«del 1 al 5», «1 a 5», «5-1», «1 y 3», «8-» (de la 8 al final) y rangos separados por espacios. Si algo no "
@@ -3675,6 +3689,19 @@ def papel_de_pagina(w, h, forzado="Automático"):
     return papel_fisico(w, h)[0]
 
 
+def preparar_impresion(img, color="Color", tinta=False):
+    """v5.9.4: color, grises (L) o blanco y negro (1 bit); con ahorro de tinta los oscuros y rellenos
+    salen mas claros (el texto sigue legible)."""
+    if color != "Color":
+        img = img.convert("L")
+    if tinta:
+        tabla = [255 - int((255 - v) * 0.62) for v in range(256)]
+        img = img.point(tabla * (3 if img.mode == "RGB" else 1))
+    if color == "Blanco y negro":
+        img = img.convert("1")  # con trama: las fotos se ven y los aclarados de tinta se respetan
+    return img
+
+
 def colocar_en_hoja(img_w, img_h, dpi_img, area_w, area_h, dpi_dev, ajustar):
     """Donde va la imagen en la hoja (pixeles del dispositivo): (x, y, ancho, alto), centrada."""
     if ajustar:
@@ -3764,7 +3791,14 @@ def _proceso_imprimir(p, cola, cancelar):
                 orden += [k] * p["copias"]
         docs = {}
 
+        color_ = p.get("color", "Color")
+        tinta_ = bool(p.get("tinta"))
+        dpi_cal = {"Borrador": 150, "Normal": 300, "Alta": 600}.get(p.get("calidad", "Normal"), DPI_IMPRESION)
+        cache_img = {}  # v5.9.4: las copias no intercaladas no se vuelven a dibujar
+
         def imagen(k, dpi):
+            if k in cache_img and cache_img[k][3] == dpi:
+                return cache_img[k][:3]
             ruta, pag, rot, folio = p["paginas"][k]
             d = docs.get(ruta) or docs.setdefault(ruta, fitz.open(ruta))
             pg = d[pag]
@@ -3774,9 +3808,20 @@ def _proceso_imprimir(p, cola, cancelar):
             papel = papel_de_pagina(w0, h0, p["papel"])
             pw, ph, _cod = PAPELES[papel]
             vw, vh = (h0, w0) if w0 > h0 * 1.001 else (w0, h0)  # parada (encabezado a la perforacion)
+            # v5.9.4: siempre a la resolucion de la HOJA, no a la del archivo (un plano de 2 m sale a lo que
+            # ocupa en la hoja; en tamano real solo se dibuja el pedazo que entra en la hoja)
             z = dpi / 72.0 if not p["ajustar"] else min(pw / vw, ph / vh) * dpi / 72.0
-            z = min(z, math.sqrt(60_000_000 / max(1.0, w0 * h0)))
-            img = dibujar_trozo(pg, pg.get_displaylist(annots=True), z, rot, True, folio)
+            z = min(z, math.sqrt(60_000_000 / max(1.0, w0 * h0)) if p["ajustar"] else 99)
+            trozo = None
+            if not p["ajustar"] and (vw > pw or vh > ph):
+                tw, th = min(vw, pw) * z, min(vh, ph) * z
+                x0, y0 = (vw * z - tw) / 2, (vh * z - th) / 2
+                trozo = (x0, y0, x0 + tw, y0 + th)
+            img = dibujar_trozo(pg, pg.get_displaylist(annots=True), z, rot, True, folio, trozo)
+            img = preparar_impresion(img, color_, tinta_)
+            if not p["intercalar"] and p["copias"] > 1:
+                cache_img.clear()
+                cache_img[k] = (img, papel, z * 72.0, dpi)
             return img, papel, z * 72.0
 
         if os.name != "nt" or p.get("como_pdf"):
@@ -3786,13 +3831,13 @@ def _proceso_imprimir(p, cola, cancelar):
                 if cancelar.is_set():
                     cola.put(("imp_cancelado", None))
                     return
-                img, papel, dpi_img = imagen(k, 150)
+                img, papel, dpi_img = imagen(k, min(150, dpi_cal))
                 pw, ph, _ = PAPELES[papel]
                 hoja = out.new_page(width=pw, height=ph)
                 m = 12.0
                 x, y, w, h = colocar_en_hoja(img.width, img.height, dpi_img, pw - 2 * m, ph - 2 * m, 72.0, p["ajustar"])
                 b = io.BytesIO()
-                img.save(b, "JPEG", quality=85)
+                (img if img.mode != "1" else img.convert("L")).save(b, "JPEG", quality=85)
                 hoja.insert_image(fitz.Rect(m + x, m + y, m + x + w, m + y + h), stream=b.getvalue())
                 cola.put(("imp_prog", (n_, len(orden))))
             out.save(p["como_pdf"] or os.path.join(os.path.expanduser("~"), "PdFOL_impresion.pdf"))
@@ -3821,11 +3866,21 @@ def _proceso_imprimir(p, cola, cancelar):
                         ("biYPelsPerMeter", ctypes.c_long), ("biClrUsed", wintypes.DWORD),
                         ("biClrImportant", wintypes.DWORD)]
 
+        class BMI(ctypes.Structure):  # v5.9.4: grises (8 bits) y blanco y negro (1 bit) con paleta: menos datos
+            _fields_ = [("h", BIH), ("pal", wintypes.DWORD * 256)]
+
         dm = bytearray(p["devmode"] or _devmode(p["impresora"]))
         dmb = ctypes.create_string_buffer(bytes(dm), len(dm))
 
         def ajustar_devmode(papel):
             campos = int.from_bytes(dm[72:76], "little") | 0x1 | 0x2  # DM_ORIENTATION | DM_PAPERSIZE
+            if len(dm) >= 94:
+                if color_ != "Color":
+                    campos |= 0x800                                     # DM_COLOR: monocromo en el driver
+                    dm[92:94] = (1).to_bytes(2, "little", signed=True)
+                if tinta_ or p.get("calidad") == "Borrador":
+                    campos |= 0x400                                     # DM_PRINTQUALITY: borrador
+                    dm[90:92] = (-1).to_bytes(2, "little", signed=True)
             dm[72:76] = campos.to_bytes(4, "little")
             dm[76:78] = (1).to_bytes(2, "little")                      # vertical (las horizontales van paradas)
             dm[78:80] = PAPELES[papel][2].to_bytes(2, "little")
@@ -3846,23 +3901,34 @@ def _proceso_imprimir(p, cola, cancelar):
                     cola.put(("imp_cancelado", None))
                     return
                 dpi_dev = gdi.GetDeviceCaps(hdc, 88) or 300
-                img, papel, dpi_img = imagen(k, min(DPI_IMPRESION, dpi_dev))
+                img, papel, dpi_img = imagen(k, min(dpi_cal, dpi_dev))
                 ajustar_devmode(papel)
                 gdi.ResetDCW(hdc, dmb)
                 gdi.StartPage(hdc)
                 area_w, area_h = gdi.GetDeviceCaps(hdc, 8), gdi.GetDeviceCaps(hdc, 10)  # HORZRES, VERTRES
                 dpi_dev = gdi.GetDeviceCaps(hdc, 88) or 300
                 x, y, w, h = colocar_en_hoja(img.width, img.height, dpi_img, area_w, area_h, dpi_dev, p["ajustar"])
-                if img.width % 4:
-                    lienzo = Image.new("RGB", (img.width + (-img.width % 4), img.height), "white")
-                    lienzo.paste(img, (0, 0))
-                    iw = img.width
-                    img = lienzo
+                iw = img.width
+                if img.mode == "1":  # filas de 32 bits
+                    al_, bpp_, ncol_ = 32, 1, 2
+                elif img.mode == "L":
+                    al_, bpp_, ncol_ = 4, 8, 256
                 else:
-                    iw = img.width
-                bits = img.tobytes("raw", "BGR")
-                bih = BIH(ctypes.sizeof(BIH), img.width, -img.height, 1, 24, 0, 0, 0, 0, 0, 0)
-                gdi.StretchDIBits(hdc, x, y, w, h, 0, 0, iw, img.height, bits, ctypes.byref(bih), 0, 0x00CC0020)
+                    al_, bpp_, ncol_ = 4, 24, 0
+                if img.width % al_:
+                    lienzo = Image.new(img.mode, (img.width + (-img.width % al_), img.height),
+                                       1 if img.mode == "1" else (255 if img.mode == "L" else "white"))
+                    lienzo.paste(img, (0, 0))
+                    img = lienzo
+                bits = img.tobytes("raw", "BGR") if bpp_ == 24 else img.tobytes()
+                bmi = BMI()
+                bmi.h = BIH(ctypes.sizeof(BIH), img.width, -img.height, 1, bpp_, 0, 0, 0, 0, ncol_, 0)
+                if ncol_ == 2:
+                    bmi.pal[0], bmi.pal[1] = 0x000000, 0xFFFFFF
+                elif ncol_:
+                    for g_ in range(256):
+                        bmi.pal[g_] = g_ * 0x010101
+                gdi.StretchDIBits(hdc, x, y, w, h, 0, 0, iw, img.height, bits, ctypes.byref(bmi), 0, 0x00CC0020)
                 gdi.EndPage(hdc)
                 cola.put(("imp_prog", (n_, len(orden))))
             gdi.EndDoc(hdc)
@@ -7181,7 +7247,8 @@ def iniciar_interfaz():
     # ---------------- variables
     V = {
         "ruta": tk.StringVar(),
-        "apl": tk.BooleanVar(value=True), "fol": tk.BooleanVar(value=False), "refoliar": tk.BooleanVar(value=True), "comp": tk.BooleanVar(value=True),
+        # v5.9.4: Aplanar, Foliar y Comprimir arrancan apagados y son de cada documento
+        "apl": tk.BooleanVar(value=False), "fol": tk.BooleanVar(value=False), "refoliar": tk.BooleanVar(value=True), "comp": tk.BooleanVar(value=False),
         "dpi": tk.StringVar(value=str(DPI_DEFECTO)), "texto": tk.BooleanVar(value=True),
         "nucleos": tk.StringVar(value="Automático"), "extra": tk.StringVar(), "excluir": tk.StringVar(),
         "nivel": tk.StringVar(value="Equilibrada"),
@@ -7899,14 +7966,21 @@ def iniciar_interfaz():
     cinta.bind("<Leave>", ayuda_esconder)
     dibujar_lateral = dibujar_superior  # nombre de la v1.1 (lo llaman perfiles y apariencia)
 
-    # ---- franja de actualizacion (fila 1, solo cuando hay una version nueva)
-    franja = ctk.CTkFrame(raiz, fg_color=("#E3EDFB", "#22324A"), corner_radius=0, height=42)
+    # ---- v5.9.4: aviso flotante abajo a la derecha (actualizacion, descargas, procesos, cargar y guardar).
+    # Antes era una franja arriba que empujaba todo hacia abajo; ahora flota y no mueve nada.
+    franja = ctk.CTkFrame(raiz, fg_color=C["tarjeta"], corner_radius=12, border_width=1, border_color=C["borde"])
     franja.grid_columnconfigure(0, weight=1)
     v_franja = tk.StringVar(value="")
-    ctk.CTkLabel(franja, textvariable=v_franja, font=F(13, "bold"), text_color=C["texto"], anchor="w").grid(
-        row=0, column=0, sticky="ew", padx=(22, 10), pady=6)
+    v_franja_det = tk.StringVar(value="")
+    ctk.CTkLabel(franja, textvariable=v_franja, font=F(12, "bold"), text_color=C["texto"], anchor="w",
+                 justify="left", wraplength=px(330)).grid(row=0, column=0, sticky="ew", padx=(14, 14), pady=(10, 0))
+    l_franja_det = ctk.CTkLabel(franja, textvariable=v_franja_det, font=F(11), text_color=C["texto2"], anchor="w",
+                                justify="left", wraplength=px(330))
+    barra_franja = ctk.CTkProgressBar(franja, height=5, width=px(330), progress_color=C["acento"],
+                                      fg_color=C["suave"])
+    barra_franja.set(0)
     caja_franja = ctk.CTkFrame(franja, fg_color="transparent")
-    caja_franja.grid(row=0, column=1, sticky="e", padx=(0, 18), pady=5)
+    caja_franja.grid(row=3, column=0, sticky="e", padx=(10, 10), pady=(6, 10))
 
     # ---- cuerpo: columna izquierda (miniaturas + tarjeta «Proceso») y el contenido
     # (opcion D: sin barra abajo, asi la hoja se ve completa)
@@ -8005,6 +8079,16 @@ def iniciar_interfaz():
     barra = ctk.CTkProgressBar(caja_estado, height=6, progress_color=C["acento"], fg_color=C["suave"])
     barra.grid(row=0, column=0, sticky="ew", pady=(0, 6))
     barra.set(0)
+    _barra_set = barra.set
+
+    def _barra_set_tambien(v_):  # v5.9.4: el progreso tambien en el aviso flotante
+        _barra_set(v_)
+        try:
+            barra_franja.set(v_)
+        except Exception:
+            pass
+    barra.set = _barra_set_tambien
+    v_detalle_franja = v_franja_det  # (el detalle «12 de 40 paginas» se copia abajo)
     ctk.CTkLabel(caja_estado, textvariable=v_estado, font=F(12, "bold"), text_color=C["texto"], anchor="w",
                  justify="left", wraplength=ANCHO_IZQ - 34).grid(row=1, column=0, sticky="ew")
     lbl_det = ctk.CTkLabel(caja_estado, textvariable=v_detalle, font=F(10), text_color=C["texto2"], anchor="w",
@@ -9042,7 +9126,8 @@ def iniciar_interfaz():
     proc_vis = {"activo": False}
 
     def proceso_mostrar(texto, al_cancelar):
-        """v5.4.2: todo trabajo largo se ve arriba con su «Cancelar», en cualquier pantalla."""
+        """v5.4.2: todo trabajo largo se ve con su «Cancelar», en cualquier pantalla (v5.9.4: en el aviso flotante
+        de abajo a la derecha, con su barra de progreso)."""
         proc_vis["activo"] = True
 
         def cancelar_():
@@ -9050,7 +9135,7 @@ def iniciar_interfaz():
                 al_cancelar()
             finally:
                 v_franja.set("Cancelando…")
-        franja_mostrar(texto, [("Cancelar", cancelar_, False)])
+        franja_mostrar(texto, [("Cancelar", cancelar_, False)], progreso=True)
 
     def proceso_texto(texto):
         if proc_vis["activo"]:
@@ -11814,6 +11899,13 @@ def iniciar_interfaz():
             self.lay = {"pags": pags, "ys": ys, "hs": hs, "ws": ws, "xs": xs, "zs": zs, "dims": dims,
                         "total": y - ESPACIO_V + MARGEN_V, "cw": cw, "parar": parar}
             self.lay_k = k_
+            pend_ = vis.get("volver")  # v5.9.4: se armo de nuevo despues de guardar: vuelve al lugar
+            if pend_ and pend_[0]["v"] is self and k_ != pend_[1]:
+                if time.time() < pend_[2]:
+                    l_ = pend_[0]
+                    raiz.after_idle(lambda: volver_al_lugar(l_))
+                    raiz.after(250, lambda: volver_al_lugar(l_))
+                vis["volver"] = None
             return self.lay
 
         def pagina_en(self, y, x=None):
@@ -12007,7 +12099,8 @@ def iniciar_interfaz():
         def recordar(self):
             if self.t is not None and self.lay:
                 p_, f_ = self.posicion()
-                self.t.update(pag=p_, frac=f_, zoom=self.zoom)
+                # pag/frac: la de arriba (para volver al mismo lugar); pag_vista: la que marca el indicador
+                self.t.update(pag=p_, frac=f_, zoom=self.zoom, pag_vista=self.pag)
 
         # ---- dibujo (solo lo visible)
         def dibujar(self, *_):
@@ -12056,12 +12149,15 @@ def iniciar_interfaz():
             while i1 + 1 < len(lay["ys"]) and lay["ys"][i1 + 1] == lay["ys"][i1]:
                 i1 += 1  # v3.0: la segunda pagina de la ultima fila tambien se dibuja
             actual = self.pagina_en(y0 + H * 0.4)
-            if actual != self.pag or self.v_pag.get() != str(actual + 1):
+            # v5.9.4: escondido (en Organizar u otra pantalla) no se sabe bien en que pagina esta: no la cambia
+            if (actual != self.pag or self.v_pag.get() != str(actual + 1)) and (app["pagina"] == "visor" or H > 50):
                 self.pag = actual
                 if self.e_pag is None or raiz.focus_get() is not self.e_pag._entry:
                     self.v_pag.set(str(actual + 1))
                 if self.es_activa():
                     t_["pag"] = actual
+                    if raiz.focus_get() is not e_pag_bar._entry:  # v5.9.4: el numero cambia enseguida
+                        v_pag_bar.set(str(actual + 1))
                     mini_ver(actual, solo_si_fuera=True)
                     mini_pedir_dibujo()
             folio_f, firma = folio_de_posicion(n)
@@ -13919,8 +14015,8 @@ def iniciar_interfaz():
         t_ = pest_activa()
         v_doc_nom.set(t_["nombre"] if t_ else "Ningún documento abierto")
         # v5.9.1: solo donde hay algo que procesar (en Apariencia, Perfiles o Propiedades no va)
-        con_proceso = (app["pagina"] == "organizar" or app.get("panel") in ("aplanar", "foliar", "comprimir")
-                       or app.get("ocupado"))  # v5.4.2: trabajando, siempre a la vista (con su «Cancelar»)
+        # v5.9.4: trabajando (guardar, convertir…) ya no aparece aca (movia la columna): va al aviso flotante
+        con_proceso = (app["pagina"] == "organizar" or app.get("panel") in ("aplanar", "foliar", "comprimir"))
         if app["pagina"] == "organizar":
             caja_opc_org.grid(row=1, column=0, sticky="ew", padx=10, pady=(0, 4))
             pintar_chips_org()
@@ -15618,6 +15714,12 @@ def iniciar_interfaz():
         dentro = (v_.cv.canvasy(0) - lay["ys"][i_]) / max(1.0, lay["hs"][i_])
         return {"v": v_, "pag": i_, "dentro": dentro, "x": v_.cv.xview()[0], "n": len(lay["pags"])}
 
+    def pedir_volver(l_):
+        """v5.9.4: despues de guardar, el lugar se recupera cuando la hoja se vuelve a armar con el archivo
+        guardado (tarde lo que tarde; antes solo se intentaba 2 segundos y a veces volvia a la pagina 1)."""
+        if l_:
+            vis["volver"] = (l_, l_["v"].lay_k, time.time() + 90)
+
     def volver_al_lugar(l_, intentos=20):
         if not l_:
             return
@@ -15663,6 +15765,7 @@ def iniciar_interfaz():
                 messagebox.showerror(NOMBRE, f"No se pudo guardar:\n{dest}")
             return
         lugar_ = recordar_lugar()  # v5.3.1: al guardar no se mueve de pagina
+        pedir_volver(lugar_)
         rutas_t = rutas_de(t_)
         if n_resaltes(rutas_t):  # primero lo dibujado (va en cada PDF de origen, en su pagina)
             guardar_resaltados(False, rutas_t)
@@ -15767,6 +15870,7 @@ def iniciar_interfaz():
         if vis.get("ined"):  # v4.1: lo que se estaba escribiendo en la hoja queda puesto
             ined_terminar(True)
         lugar_ = recordar_lugar()  # v5.3.1: al guardar no se mueve de pagina
+        pedir_volver(lugar_)
         for ms_ in (200, 600, 1200, 2000):
             raiz.after(ms_, lambda: volver_al_lugar(lugar_))
         hechos, errores = 0, []
@@ -18281,8 +18385,11 @@ def iniciar_interfaz():
     APP_CLAVES = ("scores", "umbral", "ruta", "salida", "n_paginas", "listas")
     cont_pest = {"n": 0}
 
+    OPC_DOC = ("apl", "fol", "comp")  # v5.9.4: de cada documento (cada pestana recuerda las suyas)
+
     def guardar_estado(t_):
         t_["en_org"] = app["pagina"] == "organizar"  # v5.6.6: al volver a esta pestana, sigue en Organizar
+        t_["opc"] = {k_o: bool(V[k_o].get()) for k_o in OPC_DOC}
         t_["app"] = {k_: app.get(k_) for k_ in APP_CLAVES}
         t_["info"] = (v_info_doc.get(), v_info_apl.get(), v_detalle.get(), barra.get(), v_estado.get())
         t_["org"] = {k_: org.get(k_) for k_ in ORG_CLAVES}
@@ -18319,6 +18426,8 @@ def iniciar_interfaz():
             V["ruta"].set(t_["ruta"])
         finally:
             app["cargando"] = False
+        for k_o in OPC_DOC:  # v5.9.4: las de este documento (uno nuevo: apagadas)
+            V[k_o].set(bool((t_.get("opc") or {}).get(k_o, False)))
         for k_, v_ in t_["app"].items():
             app[k_] = v_
         di, da, dd, bb, ee = t_["info"]
@@ -18340,6 +18449,8 @@ def iniciar_interfaz():
         return False
 
     def activar_pestana(i, mostrar_visor=True):
+        if v_estado.get() == "Elegí un PDF para empezar.":  # v5.9.4: ya hay un PDF
+            v_estado.set("")
         if vis.get("ined"):  # v4.1: lo que se estaba escribiendo en la hoja queda puesto
             ined_terminar(True)
         if app.get("vista_top") and mostrar_visor:  # v3.2: tocar un documento deja Inicio / Herramientas
@@ -18392,7 +18503,8 @@ def iniciar_interfaz():
             org_entrar()
             raiz.after(60, lambda: cv.yview_moveto(t_.get("org_y", 0)))
         cvm.yview_moveto(0)
-        raiz.after(30, lambda: (visor_dibujar(), mini_ver(t_.get("pag", 0)), mini_dibujar()))
+        indicador_ahora()  # v5.9.4: enseguida
+        raiz.after(30, lambda: (visor_dibujar(), mini_ver(t_.get("pag", 0)), mini_dibujar(), indicador_ahora()))
         if texto_busq and vis["comp"]:  # comparando: la misma busqueda en el lado que se eligio
             raiz.after(80, lambda: buscar_texto(texto_busq))
 
@@ -19000,7 +19112,24 @@ def iniciar_interfaz():
         l_prev.pack(padx=16)
         v_cuenta = tk.StringVar(value="")
         ctk.CTkLabel(der, textvariable=v_cuenta, font=F(12), text_color=C["texto"], justify="left",
-                     wraplength=230).pack(anchor="w", padx=16, pady=(10, 14))
+                     wraplength=230).pack(anchor="w", padx=16, pady=(10, 6))
+        # v5.9.4: rapidez y tinta (se recuerdan)
+        pref_ = almacen.datos.get("imprimir", {}) if isinstance(almacen.datos.get("imprimir"), dict) else {}
+        v_cal = tk.StringVar(value=pref_.get("calidad", "Normal"))
+        v_col = tk.StringVar(value=pref_.get("color", "Color"))
+        v_tinta = tk.BooleanVar(value=bool(pref_.get("tinta", False)))
+        for tit_, vals_, var_ in (("Calidad", ["Borrador", "Normal", "Alta"], v_cal),
+                                  ("Color", ["Color", "Grises", "Blanco y negro"], v_col)):
+            ctk.CTkLabel(der, text=tit_, font=F(12, "bold"), text_color=C["texto"]).pack(anchor="w", padx=16,
+                                                                                       pady=(6, 2))
+            segmentado(der, vals_, var_, ancho=230, cmd=lambda _v: actualizar()).pack(anchor="w", padx=16)
+        f_t = ctk.CTkFrame(der, fg_color="transparent")
+        f_t.pack(fill="x", padx=16, pady=(10, 2))
+        ctk.CTkLabel(f_t, text="Ahorro de tinta", font=F(12, "bold"), text_color=C["texto"]).pack(side="left")
+        switch(f_t, v_tinta).pack(side="right")
+        ctk.CTkLabel(der, text="Borrador, Grises y Blanco y negro salen más rápido. Cada hoja se dibuja a la "
+                               "resolución de la hoja, no del archivo.", font=F(11), text_color=C["texto2"],
+                     justify="left", anchor="w", wraplength=230).pack(anchor="w", padx=16, pady=(4, 14))
         pie = ctk.CTkFrame(w, fg_color="transparent")
         pie.pack(fill="x", padx=22, pady=16)
         b_ok = boton(pie, "Imprimir", primario=True, ancho=120)
@@ -19068,6 +19197,11 @@ def iniciar_interfaz():
                 return
             pil_ = vis.get("imp_pil", {}).get(imp.get("clave"))
             if pil_ is not None:
+                try:  # v5.9.4: la vista previa muestra el color y el ahorro de tinta elegidos
+                    pil_ = preparar_impresion(pil_.convert("RGB"), "Color" if v_col.get() == "Color" else "Grises",
+                                              bool(v_tinta.get())).convert("RGB")  # la trama no se ve en chico
+                except Exception:
+                    pass
                 l_prev.configure(image=ctk.CTkImage(pil_, size=pil_.size), width=pil_.width, height=pil_.height)
                 vis["imp_ped"] = []
             else:
@@ -19106,7 +19240,13 @@ def iniciar_interfaz():
             params = {"impresora": v_imp.get(), "devmode": imp["devmode"].get(v_imp.get()), "paginas": lista,
                       "copias": copias, "intercalar": bool(v_inter.get()), "papel": v_papel.get(),
                       "ajustar": v_ajuste.get() == "Ajustar a la hoja", "titulo": f"PdFOL · {t_['nombre']}",
-                      "como_pdf": os.environ.get("PDFOL_IMPRIMIR_PDF")}
+                      "como_pdf": os.environ.get("PDFOL_IMPRIMIR_PDF"),
+                      "calidad": v_cal.get(), "color": v_col.get(), "tinta": bool(v_tinta.get())}
+            almacen.datos["imprimir"] = {"calidad": v_cal.get(), "color": v_col.get(), "tinta": bool(v_tinta.get())}
+            try:
+                almacen.guardar()
+            except Exception:
+                pass
             w.destroy()
             imp["cancelar"], imp["cola"] = mp.Event(), mp.Queue()
             pr = mp.Process(target=_proceso_imprimir, args=(params, imp["cola"], imp["cancelar"]), daemon=True)
@@ -19118,7 +19258,7 @@ def iniciar_interfaz():
             barra.set(0)
             raiz.after(200, mirar_impresion)
 
-        for v_ in (v_copias, v_folio, v_rango, v_cuales):
+        for v_ in (v_copias, v_folio, v_rango, v_cuales, v_tinta):
             v_.trace_add("write", actualizar)
         b_prop.configure(command=propiedades, state="normal" if (os.name == "nt" and nombres) else "disabled")
         b_ok.configure(command=imprimir_ya)
@@ -19133,18 +19273,33 @@ def iniciar_interfaz():
     # ================= actualizaciones dentro de la app
     act = {"info": None, "nuevo": None, "tmp": None, "bajando": False, "cancelar": threading.Event()}
 
-    def franja_mostrar(texto, botones):
+    def franja_mostrar(texto, botones, progreso=False):
+        """v5.9.4: aviso flotante abajo a la derecha (no empuja nada)."""
         v_franja.set(texto)
         for w_ in caja_franja.winfo_children():
             w_.destroy()
         for txt, cmd, prim in botones:
-            b_ = boton(caja_franja, txt, primario=prim, ancho=max(90, 8 * len(txt) + 30), command=cmd)
-            b_.configure(height=30, font=F(12, "bold" if prim else "normal"))
-            b_.pack(side="left", padx=4)
-        franja.grid(row=1, column=0, sticky="ew")
+            b_ = boton(caja_franja, txt, primario=prim, ancho=max(80, 7 * len(txt) + 26), command=cmd)
+            b_.configure(height=28, font=F(11, "bold" if prim else "normal"))
+            b_.pack(side="left", padx=3)
+        if progreso:
+            barra_franja.set(0)
+            v_franja_det.set("")
+            barra_franja.grid(row=1, column=0, sticky="ew", padx=14, pady=(8, 0))
+            l_franja_det.grid(row=2, column=0, sticky="ew", padx=14, pady=(4, 0))
+        else:
+            barra_franja.grid_remove()
+            l_franja_det.grid_remove()
+        franja.place(relx=1.0, rely=1.0, anchor="se", x=-px(18), y=-px(18))
+        franja.lift()
 
     def franja_ocultar():
-        franja.grid_forget()
+        franja.place_forget()
+
+    def _copiar_detalle(*_):  # el detalle del proceso («12 de 40 paginas») tambien en el aviso
+        if proc_vis.get("activo"):
+            v_franja_det.set(v_detalle.get())
+    v_detalle.trace_add("write", _copiar_detalle)
 
     def buscar_actualizacion(manual=False):
         if manual:
@@ -19175,9 +19330,17 @@ def iniciar_interfaz():
         act["info"] = info
         app["hay_nueva"] = True
         dibujar_lateral()
+        def siempre_auto():  # v5.9.4: desde el mismo aviso: descargar e instalar solas de ahora en adelante
+            almacen.datos["act_bajar"] = True
+            almacen.datos["act_instalar"] = True
+            almacen.guardar()
+            act["silenciosa"] = True
+            empezar_actualizacion()
+            v_estado.set("Actualización automática activada: se descarga sola y se instala al cerrar PdFOL "
+                         "(se cambia en Apariencia › Actualizaciones).")
         franja_mostrar(f"Hay una versión nueva de PdFOL ({info['tag']}).",
-                       [("Ver cambios", ver_cambios, False), ("Actualizar", empezar_actualizacion, True),
-                        ("Más tarde", franja_ocultar, False)])
+                       [("Ver cambios", ver_cambios, False), ("Siempre automático", siempre_auto, False),
+                        ("Actualizar", empezar_actualizacion, True), ("Más tarde", franja_ocultar, False)])
 
     def empezar_actualizacion():
         if act.get("nuevo"):  # v5.9.1: ya esta bajada (sola): solo falta reiniciar
@@ -19201,7 +19364,8 @@ def iniciar_interfaz():
         act["bajando"] = True
         act["cancelar"].clear()
         if not act.get("silenciosa"):
-            franja_mostrar(f"Descargando PdFOL {act['info']['tag']}…", [("Cancelar", lambda: act["cancelar"].set(), False)])
+            franja_mostrar(f"Descargando PdFOL {act['info']['tag']}…", [("Cancelar", lambda: act["cancelar"].set(), False)],
+                           progreso=True)
         info = act["info"]
 
         def hilo():
@@ -19544,23 +19708,29 @@ def iniciar_interfaz():
         w.after(80, lambda: (_tenir_barra_titulo(w, modo_oscuro()), w.focus_force()))
 
     def lista_cambios(master, secciones, alto=220, ancho=460):
-        caja = ctk.CTkScrollableFrame(master, fg_color=C["tarjeta"], corner_radius=12, border_width=1,
-                                      border_color=C["borde"], width=ancho, height=alto,
-                                      scrollbar_button_color=C["suave_h"], scrollbar_button_hover_color=C["borde"])
+        """v5.9.4: el historial en UN solo cuadro de texto con formato (antes era una etiqueta por cada punto:
+        mas de mil piezas, y la ventana tardaba en abrir)."""
+        caja = ctk.CTkFrame(master, fg_color=C["tarjeta"], corner_radius=12, border_width=1, border_color=C["borde"])
+        tx = ctk.CTkTextbox(caja, width=ancho, height=alto, fg_color=C["tarjeta"], text_color=C["texto"],
+                            font=F(12), wrap="word", activate_scrollbars=True, border_width=0,
+                            scrollbar_button_color=C["suave_h"], scrollbar_button_hover_color=C["borde"])
+        tx.pack(fill="both", expand=True, padx=6, pady=6)
+        t_ = tx._textbox
+        acento_, texto_ = col("acento"), col("texto")
+        t_.tag_configure("ver", font=F(14, "bold"), foreground=texto_, spacing1=px(14), spacing3=px(4))
+        t_.tag_configure("esta", font=F(11, "bold"), foreground=acento_)
+        t_.tag_configure("vin", foreground=acento_, font=F(12, "bold"))
+        t_.tag_configure("punto", lmargin1=px(10), lmargin2=px(24), spacing1=px(2), spacing3=px(2))
         for k_, (ver_, puntos) in enumerate(secciones):
-            fila_ = ctk.CTkFrame(caja, fg_color="transparent")
-            fila_.pack(fill="x", padx=10, pady=(12 if k_ == 0 else 16, 4))
-            ctk.CTkLabel(fila_, text=f"{NOMBRE} {ver_}" if ver_ else "", font=F(14, "bold"),
-                         text_color=C["texto"]).pack(side="left")
-            if ver_ == VERSION:
-                ctk.CTkLabel(fila_, text="  esta versión", font=F(11, "bold"), text_color=C["acento"]).pack(side="left")
+            if ver_:
+                t_.insert("end", f"{NOMBRE} {ver_}", ("ver",))
+                if ver_ == VERSION:
+                    t_.insert("end", "   esta versión", ("ver", "esta"))
+                t_.insert("end", "\n")
             for p_ in puntos:
-                f_ = ctk.CTkFrame(caja, fg_color="transparent")
-                f_.pack(fill="x", padx=12, pady=1)
-                ctk.CTkLabel(f_, text="•", font=F(12, "bold"), text_color=C["acento"], width=14).pack(side="left",
-                                                                                                      anchor="n")
-                ctk.CTkLabel(f_, text=p_, font=F(12), text_color=C["texto"], anchor="w", justify="left",
-                             wraplength=ancho - 60).pack(side="left", fill="x")
+                t_.insert("end", "•  ", ("punto", "vin"))
+                t_.insert("end", f"{p_}\n", ("punto",))
+        t_.configure(state="disabled", cursor="arrow")
         return caja
 
     def ayuda_general(*_):
@@ -19780,6 +19950,7 @@ def iniciar_interfaz():
     def mostrar_pagina(clave):
         if vis.get("ined"):  # v4.1: lo que se estaba escribiendo en la hoja queda puesto
             ined_terminar(True)
+        raiz.after(60, indicador_ahora)  # v5.9.4: el numero de pagina enseguida al cambiar de pantalla
         asegurar_pagina(clave)
         if clave in EN_PANEL:  # Aplanar, Foliar y Comprimir van en el panel derecho del visor
             abrir_panel(clave)
@@ -19847,6 +20018,7 @@ def iniciar_interfaz():
                                            "Se guarda en este mismo PDF."):
             return
         lugar_ = recordar_lugar()
+        pedir_volver(lugar_)
         try:
             soltar_archivo(ruta_)
             tmp_ = ruta_ + ".pdfol_tmp"
@@ -20103,9 +20275,15 @@ def iniciar_interfaz():
             pass
         if not ocup and not app["salida"]:
             if not hay:
-                v_estado.set("Elegí un PDF para empezar.")
-            elif not algo:
-                v_estado.set("Activá al menos una opción: Aplanar, Foliar o Comprimir.")
+                if not pest_activa():
+                    v_estado.set("Elegí un PDF para empezar.")
+                elif v_estado.get() == "Elegí un PDF para empezar.":
+                    v_estado.set("")
+            elif not algo:  # v5.9.4: el aviso solo donde se procesa (empezando todo apagado molestaba en el visor)
+                if app["pagina"] == "organizar" or app.get("panel") in ("aplanar", "foliar", "comprimir"):
+                    v_estado.set("Activá al menos una opción: Aplanar, Foliar o Comprimir.")
+                elif v_estado.get().startswith("Activá al menos"):
+                    v_estado.set("")
             elif organizado:
                 v_estado.set(f"Listo. «Procesar» trabaja sobre las {len(org['orden'])} páginas organizadas.")
             elif V["apl"].get() and app["scores"] is None:
@@ -20421,19 +20599,52 @@ def iniciar_interfaz():
     # todo lo que depende del estado se revisa 4 veces por segundo (barato: solo si cambio algo)
     estado_ui = {"firma": None}
 
+    def indicador_ahora():
+        """v5.9.4: el numero de pagina y el total, enseguida (no espera la revision de 4 veces por segundo). En
+        Organizar, los del documento que se organiza (antes podia quedar el total del otro documento)."""
+        t_ = pest_activa()
+        if not t_:
+            return
+        if app["pagina"] == "organizar":
+            n_ = len(org.get("orden") or [])
+            if not n_:
+                return
+            if raiz.focus_get() is not e_pag_bar._entry:
+                sel_ = org.get("sel") or ()
+                v_ = vista_activa()
+                pag_ = v_.pag if (v_ and v_.t is t_ and v_.lay) else t_.get("pag_vista", t_.get("pag", 0))
+                v_pag_bar.set(str((min(sel_) if sel_ else min(pag_, n_ - 1)) + 1))
+            v_tot_bar.set(f"/ {n_}")
+            return
+        v_ = vista_activa()
+        if v_ and v_.t is t_ and v_.lay:
+            if raiz.focus_get() is not e_pag_bar._entry:
+                v_pag_bar.set(str(v_.pag + 1))
+            v_tot_bar.set(f"/ {len(v_.lay['pags'])}")
+        else:  # todavia no se armo la vista de este documento: lo que se sabe de el
+            if raiz.focus_get() is not e_pag_bar._entry:
+                v_pag_bar.set(str(t_.get("pag_vista", t_.get("pag", 0)) + 1))
+            n_ = len(t_.get("org", {}).get("orden") or []) or t_.get("n_pags") or ""
+            v_tot_bar.set(f"/ {n_}" if n_ else "")
+
     def revisar_ui():
         try:
             v_ = vista_activa()
             t_ = pest_activa()
             lay_ = v_.lay if (v_ and v_.t) else None
+            if t_ and v_estado.get() == "Elegí un PDF para empezar.":  # v5.9.4: ya hay un PDF abierto
+                v_estado.set("")
+            if app["pagina"] == "organizar":
+                indicador_ahora()  # v5.9.4: el del documento que se organiza
             if lay_:
                 n_ = len(lay_["pags"])
                 v_tot_inf.set(f"de {n_}")
                 if raiz.focus_get() is not e_pag_inf._entry:
                     v_pag_inf.set(str(v_.pag + 1))
-                if raiz.focus_get() is not e_pag_bar._entry:
-                    v_pag_bar.set(str(v_.pag + 1))
-                v_tot_bar.set(f"/ {n_}")
+                if app["pagina"] != "organizar":
+                    if raiz.focus_get() is not e_pag_bar._entry:
+                        v_pag_bar.set(str(v_.pag + 1))
+                    v_tot_bar.set(f"/ {n_}")
                 pct_ = v_.pct_actual()
                 v_pct_inf.set(f"{pct_:.0f} %")
                 v_pct_bar.set(f"{pct_:.0f} %")
@@ -20529,9 +20740,12 @@ def iniciar_interfaz():
                     v_franja.set(f"Descargando PdFOL {act['info']['tag']}… {pct_} %  ({h_ / 1048576:.1f} MB)")
                     if act.get("silenciosa"):
                         pass  # v5.9.1: bajando sola: sin barra ni avisos
-                    elif not app["ocupado"] and imp["proc"] is None:
-                        barra.set(h_ / t_ if t_ else 0)
-                        v_estado.set(f"Descargando la actualización… {pct_} %")
+                    else:
+                        barra_franja.set(h_ / t_ if t_ else 0)
+                        v_franja_det.set(f"{h_ / 1048576:.1f} de {t_ / 1048576:.1f} MB")
+                        if not app["ocupado"] and imp["proc"] is None:
+                            barra.set(h_ / t_ if t_ else 0)
+                            v_estado.set(f"Descargando la actualización… {pct_} %")
                 elif tipo == "act_listo":
                     act["nuevo"], act["bajando"] = ev[1], False
                     if not app["ocupado"] and not act.get("silenciosa"):
@@ -20734,7 +20948,8 @@ def iniciar_interfaz():
     if isinstance(ult, int) and 0 <= ult < MAX_PERFILES and almacen.perfiles[ult]:
         aplicar(almacen.perfiles[ult].get("config", {}))
         app["perfil"] = ult
-        V["fol"].set(False)  # v2.4: al abrir para ver, sin folio (se prende al unir o a mano)
+        for k_o in OPC_DOC:  # v5.9.4: al abrir, Aplanar, Foliar y Comprimir apagados (el perfil deja sus ajustes)
+            V[k_o].set(False)
     else:
         app["perfil"] = None
         poner_color((0, 0, 0), refrescar_prev=False)

@@ -1,3 +1,15 @@
+## PdFOL v5.9.4 · by Meneses999
+
+- **Avisos abajo a la derecha**: cargar, guardar, procesar, imprimir y actualizar ya no empujan la ventana.
+- **Actualizar**: botón «Siempre automático» (descarga e instala solo).
+- **Aplanar, Foliar y Comprimir** empiezan apagados y son de cada documento.
+- **Organizar** se mantiene al cambiar de documento y volver.
+- **Indicador de páginas** instantáneo y correcto; **guardar** ya no vuelve a la página 1.
+- **Novedades** abre al instante.
+- **Imprimir más rápido**: Calidad, Grises / Blanco y negro y Ahorro de tinta; resolución según la hoja.
+
+**Descarga:** `PdFOL_v5.9.4_portable.zip` (sin instalar) o `PdFOL_v5.9.4_instalador.exe`.
+
 ## PdFOL v5.9.3 · by Meneses999
 
 - **Imprimir por rango**: acepta «1–5», «1 al 5», «del 1 al 5», «5-1», «1 y 3», «8-» (hasta el final). Si algo no se entiende, dice qué parte.
