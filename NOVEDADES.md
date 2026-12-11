@@ -1,3 +1,9 @@
+## PdFOL v5.9.7 · by Meneses999
+
+- **Miniaturas**: en algunos escaneados todas mostraban la primera página. Arreglado.
+
+**Descarga:** `PdFOL_v5.9.7_portable.zip` (sin instalar) o `PdFOL_v5.9.7_instalador.exe`.
+
 ## PdFOL v5.9.6 · by Meneses999
 
 - **Tema Navidad** en la tienda de temas: verde pino y dorado, con pinos, muñecos de nieve y Santa en la cinta.

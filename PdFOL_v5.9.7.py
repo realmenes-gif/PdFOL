@@ -363,12 +363,16 @@ ICONO_PNG_B64 = (
 )
 
 NOMBRE = "PdFOL"
-VERSION = "v5.9.6"
-VERSION_INTERNA = "5.9.6"
+VERSION = "v5.9.7"
+VERSION_INTERNA = "5.9.7"
 AUTOR = "Meneses999"
 
 # Historial de cambios (se ve en «Acerca de» y en «Novedades», sin entrar a GitHub)
 CAMBIOS = [
+    ("v5.9.7", [
+        "Arreglado: en algunos PDF escaneados todas las miniaturas mostraban la primera página (las páginas "
+        "parecidas se confundían en la memoria de miniaturas). Las miniaturas viejas se vuelven a hacer solas.",
+    ]),
     ("v5.9.6", [
         "Los temas de la tienda pueden traer un dibujo para la cinta. Nuevo tema «Navidad» (Apariencia › Tienda de "
         "temas): verde pino y dorado, con pinos, muñecos de nieve y Santa en el espacio libre de la cinta.",
@@ -3331,7 +3335,7 @@ def _proceso_miniaturas_org(entrada, salida):
                     abiertos.pop(orden_.pop(0)).close()
             arch_ = None
             try:  # v5.7.0: si esta pagina ya se dibujo alguna vez (igual), se usa esa
-                arch_ = os.path.join(carpeta_miniaturas(), f"o_{huella_pagina(d, pag)}_{int(ancho)}.png")
+                arch_ = os.path.join(carpeta_miniaturas(), f"o2_{huella_pagina(d, pag)}_{int(ancho)}.png")
                 if os.path.isfile(arch_):
                     with Image.open(arch_) as im_:
                         im_ = im_.convert("RGB")
@@ -3382,7 +3386,9 @@ def huella_pagina(d, pag):
         dg = _HUELLA_XREF.get(k_)
         if dg is None:
             try:  # su descripcion (largo en bytes, medidas, compresion): leerla entera costaba como dibujarla
-                dg = sin_num(d.xref_object(x_, compressed=True))
+                # v5.9.7: con su numero: dos escaneos del mismo tamano y largo daban la misma huella y todas
+                # las miniaturas mostraban la misma pagina
+                dg = f"{x_}:" + sin_num(d.xref_object(x_, compressed=True))
             except Exception:
                 dg = "?"
             if len(_HUELLA_XREF) > 5000:
@@ -3505,7 +3511,7 @@ def _proceso_render(entrada, salida):
                 try:
                     import hashlib
                     extra_ = hashlib.sha1(repr((round(z, 5), rot, parar, folio)).encode()).hexdigest()[:12]
-                    arch_ = os.path.join(carpeta_miniaturas(), f"v_{huella_pagina(d, pag)}_{extra_}.png")
+                    arch_ = os.path.join(carpeta_miniaturas(), f"v2_{huella_pagina(d, pag)}_{extra_}.png")
                     if os.path.isfile(arch_):
                         with Image.open(arch_) as im_:
                             im_.load()
